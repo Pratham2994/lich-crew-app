@@ -2,9 +2,9 @@
 
 ## Overview
 
-Night Shift is a Crew App with a plain Node backend, one chat skill, four agents, two crons and one UI page. Crons never run code. Each cron sends a short message to an agent, and the agent calls one backend route. People talk to the Medium, whose skill forwards each command to a backend route through the gateway proxy. All real work (GitHub calls, child processes, storage, chat posts) happens in the backend, so it runs end to end in Fixture_Mode with no agent and no network service other than npm and the Scan sources.
+Night Shift is a Crew App with a plain Node backend, one chat skill, four agents, two crons and one UI page. All real work (GitHub calls, child processes, storage, chat posts) happens in the backend, so it runs end to end in Fixture_Mode with no agent and no network service other than npm and the Scan sources.
 
-The backend is plain ESM JavaScript with JSDoc types. It uses `node:` modules, the global `fetch` and `@kirocrew/app-sdk`, which only `backend/sdk.js` imports. Each module owns one concern, so tasks can build them in parallel against the interfaces below.
+The backend uses `node:` modules, the global `fetch` and `@kirocrew/app-sdk`, which only `backend/sdk.js` imports. Each module owns one concern, so tasks can build them in parallel against the interfaces below.
 
 ## Architecture
 
@@ -113,7 +113,19 @@ The tarball endpoint redirects to a signed URL. `fetch` drops `Authorization` on
 
 ### report.js
 
-`toRecord(report, meta)` builds the Result record from `totals`, the first Recorded_Failure, and the Failed_Checks. A `safety[]` entry becomes `{ name, detail }`; an `advisories[]` entry becomes `{ name: advisoryId, detail: "attack inputs slow" }`. `render(tagged)` follows Req 3.9, cutting each rendered value to 200 characters with `...`. `resultLines(record)` returns the result line, then `note: <name>: <detail>` per Failed_Check.
+`toRecord(report, meta)` builds the Result record from `totals`, the first Recorded_Failure, and the Failed_Checks. A `safety[]` entry becomes `{ name, detail }`; an `advisories[]` entry becomes `{ name: advisoryId, detail: "attack inputs slow" }`. `entry(obj, key)` finds an entry by key in a tagged object value's `v`. `render(tagged)` reads `t`:
+
+- `boolean`, `null`, `undefined`: the value or tag word
+- `number`: `v`, which may be the string `NaN`, `Infinity`, `-Infinity` or `-0`, printed as is
+- `bigint`: the string `v` plus `n`
+- `string`: a JSON string
+- `array`: `[a, b]` from `v` items, a `{hole: true}` item printing empty between commas
+- `object`: `{ key: value, ... }` from `v`'s `{ key, value }` entries
+- `error`: `<name>: <message>` from top-level fields
+- `regexp`: `/source/flags` from top-level fields
+- any other tag: `<t>`
+
+A failure's input renders as `member`, else `exportPath` joined by `.`, then its `args` items joined by `, ` in brackets, such as `test("http://a.b")`. An answer reads the outcome's `outcome` entry: `returned` renders `value`, `threw` gives `throws ` plus rendered `value` (so `throws TypeError: x`), and `timeout`, `crashed`, `blocked` or `not-run` print the word. Each input and answer is cut to 200 characters with `...`. `resultLines(record)` returns the result line, then `note: <name>: <detail>` per Failed_Check.
 
 ### store.js
 
@@ -121,7 +133,7 @@ The tarball endpoint redirects to a signed URL. `fetch` drops `Authorization` on
 
 ### tick.js and commands.js
 
-`tick.js` follows Req 1 using `diffOne`. A lockfile fetch error is logged and retried next tick, since no Result was stored. `commands.js` parses `text` and calls a handler.
+`tick.js` follows Req 1 using `diffOne`. `commands.js` parses `text` and calls a handler.
 
 ### Skill and agents
 
@@ -133,9 +145,9 @@ The tarball endpoint redirects to a signed URL. `fetch` drops `Authorization` on
 
 ## Phase flows
 
-**Phase 1.** Each new Head_SHA of a Qualifying_PR goes through `checkUpgrade`, gets one Result, and its result and `note:` lines are posted. Merge always re-reads the current head SHA from GitHub and passes the stored SHA, so GitHub refuses if the branch moved in between.
+**Phase 1.** Each new Head_SHA of a Qualifying_PR goes through `checkUpgrade`, gets one Result, and its result and `note:` lines are posted.
 
-**Phase 2.** For each Watched_Repo the backend writes the default branch `package.json` and `package-lock.json` to a temp folder and runs the Scan there. It compares every (repo, package) pair with `scan-last.json`. A package gets a notice when any pair is newly `dead` or `fix-now`, or has an advisory id the pair lacked last run. A package missing from an existing state file had no tier. If `scan-last.json` does not exist, the run only stores a baseline. The notice lists every Watched_Repo containing the package, and the new state records those repos.
+**Phase 2.** For each Watched_Repo the backend writes the default branch `package.json` and `package-lock.json` to a temp folder and runs the Scan there. It compares every (repo, package) pair with `scan-last.json`. A package gets a notice when any pair is newly `dead` or `fix-now`, or has an advisory id the pair lacked last run. Baselines follow decision 14. The notice lists every Watched_Repo containing the package, and the new state records those repos.
 
 `revive all <pkg>` targets the repos from the last notice, then for each one downloads the default branch, sets the override, runs the lockfile-only install, commits both files and opens a pull request (Req 9).
 
@@ -154,7 +166,7 @@ The tarball endpoint redirects to a signed URL. `fetch` drops `Authorization` on
       "pkg": "url-regex", "old": "5.0.0", "new": "5.0.2",
       "matched": 11, "replayed": 12,
       "result": "differs",
-      "firstDiff": { "input": "\"http://a.b\"", "oldAnswer": "true", "newAnswer": "false" },
+      "firstDiff": { "input": "test(\"http://a.b\")", "oldAnswer": "true", "newAnswer": "false" },
       "failedChecks": [{ "name": "redos", "detail": "..." }],
       "time": "2026-11-02T03:10:00.000Z"
     }
@@ -190,7 +202,7 @@ Counts here are examples. `firstDiff` holds rendered strings and is `null` for `
 
 ## Messages
 
-Variables are in angle brackets. `<sha7>` is the first 7 characters. M and N are as in Req 3.
+Variables are in angle brackets. `<sha7>` is the first 7 characters. M and N are as in Req 3. Inputs and answers render as in report.js.
 
 | When | Text |
 | --- | --- |
@@ -219,15 +231,15 @@ Variables are in angle brackets. `<sha7>` is the first 7 characters. M and N are
 
 ## Error handling
 
-Each child process step maps to a `StepError`, which `check.js` turns into an `error: <step>` Result. That blocks further checks of the SHA until the bot pushes a new head. GitHub errors in the tick loop are logged and retried next tick. GitHub and SDK errors inside a command become its reply. Temp folders are always removed. Logs pass through `redact()`, which replaces the token value if it ever appears.
+Each child process step maps to a `StepError`, which `check.js` turns into an `error: <step>` Result. That blocks further checks of the SHA until the bot pushes a new head. GitHub errors in the tick loop are logged and retried next tick. GitHub and SDK errors inside a command become its reply. Logs pass through `redact()`, which replaces the token value if it ever appears.
 
 ## Testing Strategy
 
 Three end-to-end tests, no unit or property tests. `helpers.js` fails at once with `NIGHT_SHIFT_LICH_CLI is not set` when the variable is missing. Otherwise it copies `test/fixtures/night-shift` to a temp folder, writes the variable into `settings.json` `lichCli`, writes the test secret (decision 27), starts `backend/server.js` with `NIGHT_SHIFT_FIXTURES` set, sends signed requests and reads `outbox.jsonl`. Assertions use `strictEqual` on fixed strings and counts, comparing `text` and never time. Run with `node --test test/e2e` on Node 22 and 24.
 
-The fixture `base/` depends on `url-regex@5.0.0` from npm, and its test calls `urlRegex` several ways, once with `{ strict: false }`. The recorder records each returned RegExp and the method calls on it, so N is large. `head-same/` uses `file:vendor/url-regex-5.0.1.tgz`, which is 5.0.0 repacked with a new version. `head-bad/` uses `file:vendor/url-regex-5.0.2.tgz`, which changes only the `strict: false` path, so exactly one recorded call differs. The default regex source stays identical, so the redos safety check fails on both copies. Tarballs make the lockfile record a real `version`. `prs.json` holds `acme/demo#1` (same) and `acme/demo#2` (bad) by `dependabot[bot]`, plus one human pull request that must be ignored.
+The fixture `base/` depends on `url-regex@5.0.0` from npm, and its test calls `urlRegex` several ways, once with `{ strict: false }`. The recorder records each returned RegExp and the calls on it, so N is large and M can exceed 1. `head-same/` uses `file:vendor/url-regex-5.0.1.tgz`, which is 5.0.0 repacked with a new version. `head-bad/` uses `file:vendor/url-regex-5.0.2.tgz`, which changes only the `strict: false` path. The default regex source stays identical, so the redos safety check fails on both copies. Tarballs make the lockfile record a real `version`. `prs.json` holds `acme/demo#1` (same) and `acme/demo#2` (bad) by `dependabot[bot]`, plus one human pull request that must be ignored.
 
-**Phase 1** calls `/tick` twice, then sends `status`. It asserts exactly 2 result lines, the same and differs messages with N, M and the input written in as literals from the first real fixture run, a line starting `note: redos: ` after each result line, and 401 for an unsigned `/tick`. It does not assert a merge verdict.
+**Phase 1** calls `/tick` twice, then sends `status`. It asserts exactly 2 result lines, the same and differs messages with N, M, input and answers fixed as literals from the first real fixture run (which must give 0 < M < N), a line starting `note: redos: ` after each result line, and 401 for an unsigned `/tick`. It does not assert a merge verdict.
 
 **Phase 2** needs network (registry and advisory sources), noted in the file. It seeds `data/scan-last.json` as `{"version":1,"repos":{},"notices":{}}`, calls `/scan` twice, and asserts exactly one post, first line `Death notice: url-regex`, with the line `repos: acme/demo`.
 
@@ -240,24 +252,24 @@ Lint is `npm run lint` (`tsc -p .` then `node scripts/check-syntax.js`). Revival
 1. Crons message an agent, which calls `/tick` or `/scan`, and the Skill forwards raw text to one route: crons cannot run code, and all logic and parsing stay in tested backend code.
 2. One narrow job per agent keeps prompts short.
 3. Every route checks `verifyProxy` and returns 401 on failure, since the backend can merge.
-4. The review says to use `@kirocrew/app-sdk` in the backend. The SDK docs show only UI pages resolving it from the host, and list `sendNotification`, `dispatchAgent` and `getAppDataDir` as gateway API methods, so `sdk.js` isolates the import. Risk: if the package lacks a backend method at first install, only `sdk.js` changes, calling the matching gateway endpoint with `fetch` and the app token from `POST /api/apps/lich-night-shift/token`.
+4. The review says to use `@kirocrew/app-sdk` in the backend, but its docs show only UI pages resolving it from the host, so `sdk.js` isolates the import. Risk: if a backend method is missing at first install, only `sdk.js` changes, calling the matching gateway endpoint with `fetch` and the app token from `POST /api/apps/lich-night-shift/token`.
 5. Code comes from the tarball API piped into `tar`, never `git clone`, so the token never lands in a URL or `.git/config`.
 6. The token is read only from `process.env.GITHUB_TOKEN`; the README explains how to set it for the backend.
 7. Children get an allowlisted Safe_Env, since watched repository tests are untrusted. The README warns they run as the gateway user.
 8. The Report is the only source of truth and check's exit code is ignored, since a non-zero exit is normal when calls differ.
 9. Differs uses the first Recorded_Failure. With none (only generated calls differ), the line ends after `calls differ`.
 10. Advisory failures and non-pass safety entries are both Failed_Checks with one `note:` form, so `why` and the merge question treat them alike.
-11. Tagged_Value tags are assumed to be `boolean`, `number`, `null`, `undefined`, `string`, `args` and `error` (`v` holding `name` and `message`), and are checked against the first real Report.
+11. Rendering follows lich core's report builder shapes, and object values are read by key, never by position.
 12. Writes go through a temp file and rename, so a crash never leaves half a file.
 13. Merge passes the stored `sha`, and a confirm expires after 30 minutes or a head change, so the merged code is the checked code.
-14. `scan-last.json` keeps tier and advisory ids per repo per package. A missing file means the first run is a baseline and posts nothing; a package missing from an existing file counts as new. The phase 2 test seeds an empty state for that reason.
+14. `scan-last.json` keeps tier and advisory ids per repo per package. A missing file means the first run is a baseline and posts nothing; a package missing from an existing file counts as new, which is why the phase 2 test seeds an empty state.
 15. One standalone message per death notice, since the notification route has no thread parameter.
 16. The Catalogue shape is `{ formatVersion: 1, items[] }`, known only to `catalogue.js`; the override is `npm:<revival>@<latestVersion>`.
 17. Revive targets the repos from the last notice, sets `overrides`, runs a lockfile-only install with `--ignore-scripts`, and asks for confirm above one pull request.
 18. The Shim push includes `package-lock.json`, because `npm ci` fails on a stale lockfile.
 19. The shim loop stops after 3 tries and reports the shortest JSON input, bounding agent cost.
-20. Fixture_Mode swaps GitHub, chat and the Catalogue for files and an Outbox, and `NIGHT_SHIFT_SURGEON_CMD` swaps the Surgeon for a script.
-21. The fixture uses real `url-regex@5.0.0` and repacked tarballs whose only change is the `strict: false` path, so one call differs and redos fails on both copies.
+20. Fixture_Mode and `NIGHT_SHIFT_SURGEON_CMD` let every phase run without GitHub, chat or an agent.
+21. The fixture uses real `url-regex@5.0.0` and repacked tarballs, so every count comes from real recorder output.
 22. Plain ESM JavaScript with JSDoc, checked by `tsc --noEmit --checkJs --strict` and `node --check`; `typescript` and `@types/node` are the only devDependencies.
 23. `engines.node` `>=22.12` lives in `package.json` only; `app.json` declares `dependencies.commands` `["node","npm","tar"]`.
 24. `permissions.api` lists `/api/apps/lich-night-shift` (config, token) plus the notification and dispatch prefixes `sdk.js` calls, confirmed at first install.
