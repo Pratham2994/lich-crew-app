@@ -7,7 +7,7 @@ Lich Night Shift is a Kiro Crew App. Phase 1 replays recorded test calls on the 
 ## Glossary
 
 - **Night_Shift**: the Crew App.
-- **SDK**: `@kirocrew/app-sdk`, already needed by the UI build.
+- **SDK**: `@kirocrew/app-sdk`, provided by the Crew host at runtime (not on npm); the Backend falls back to the documented gateway API when it cannot import it.
 - **Backend**: its Node process, using only `node:` modules, global `fetch` and the SDK.
 - **Skill**: the `night-shift` chat skill folder, forwarding commands to Backend routes via the gateway proxy.
 - **Inspector**, **Coroner**, **Medium**, **Surgeon**: agents for the 10 minute cron, nightly cron, chat and shims.
@@ -132,7 +132,7 @@ Lich Night Shift is a Kiro Crew App. Phase 1 replays recorded test calls on the 
 3. THE Night_Shift SHALL declare the agents Coroner, Medium, Inspector and Surgeon as `agents/<name>.json` files with name, model, description, prompt and tools, and the Skill as a folder whose `SKILL.md` frontmatter has name, description, triggers and always.
 4. THE Night_Shift SHALL request storage, cron and network, and `permissions.api` listing exactly the route prefixes the SDK calls use.
 5. THE Night_Shift SHALL declare `dependencies.commands` `["node","npm","tar"]` in `app.json` and `engines.node` `>=22.12` in `package.json` only.
-6. THE Night_Shift SHALL have no runtime npm dependency beyond the SDK, with only `typescript` and `@types/node` as devDependencies.
+6. THE Night_Shift SHALL have no runtime npm dependencies, with only `typescript` and `@types/node` as devDependencies.
 7. THE Night_Shift SHALL include a README with about 2 minute setup, setting `GITHUB_TOKEN` for the Backend, and a real chat screenshot.
 8. THE README SHALL state that Watched_Repo tests run as the gateway user with its file access, so watch only trusted repositories.
 

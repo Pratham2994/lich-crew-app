@@ -4,18 +4,19 @@
 
 Night Shift is a Crew App with a plain Node backend, one chat skill, four agents, two crons and one UI page. All real work (GitHub calls, child processes, storage, chat posts) happens in the backend, so it runs end to end in Fixture_Mode with no agent and no network service other than npm and the Scan sources.
 
-The backend uses `node:` modules, the global `fetch` and `@kirocrew/app-sdk`, which only `backend/sdk.js` imports. Each module owns one concern, so tasks can build them in parallel against the interfaces below.
+The backend uses `node:` modules, the global `fetch` and `@kirocrew/app-sdk`, which only `backend/sdk.js` imports. Each module owns one concern.
 
 ## Architecture
 
-Agents and the UI page call the backend routes below. The backend calls GitHub, `sdk.js` and children.
+Agents and the UI page call the backend routes below.
 
 ## File layout
 
 ```
 app.json                      manifest: settings, agents, skill, crons, permissions, dependencies.commands
-package.json                  "type": "module", engines.node ">=22.12", SDK dependency, scripts, devDependencies
+package.json                  "type": "module", engines.node ">=22.12", scripts, devDependencies only
 tsconfig.json                 allowJs, checkJs, strict, noEmit
+types/kirocrew-app-sdk.d.ts   local types for the host-provided SDK
 backend/
   sdk.js                      the only @kirocrew/app-sdk import
   server.js                   HTTP server, verifyProxy, route table
@@ -63,11 +64,18 @@ README.md
 
 ### sdk.js
 
-The only file importing `@kirocrew/app-sdk`. Exports `verifyProxy(req)` (`verifyProxyRequest(req, "lich-night-shift", opts)`: HMAC-SHA256 with the app secret, ±60 s, constant-time), `notify(text)` (`sendNotification` to `chatTarget`), `dispatchSurgeon(prompt)` (`dispatchAgent`), `dataDir()` (`getAppDataDir`) and `readSettings()` (`GET /api/apps/lich-night-shift/config`). Every other backend file imports from here.
+It tries `await import("@kirocrew/app-sdk")` once. If that fails or an export is missing, it calls the gateway at `http://localhost:<KIROCREW_PORT or 5476>` with `fetch`. Exports (SDK call, else fallback):
+
+- `verifyProxy(req)`: `verifyProxyRequest`, else checks `X-Crew-Proxy` `<timestamp>:<hex hmac>`, HMAC-SHA256 with the app secret over `timestamp:method:/api/path[?query]:sha256(body)`, ±60 s, `crypto.timingSafeEqual`
+- `notify(text)` to `chatTarget` and `dispatchSurgeon(prompt)`: `sendNotification`, `dispatchAgent`, else the gateway notification and dispatch endpoints
+- `dataDir()`: `getAppDataDir`, else the app's data folder under the Crew apps home
+- `readSettings()`: `GET /api/apps/lich-night-shift/config`
+
+The fallback reads `.app_secret` from the app's folder under the Crew apps home (`KIROCREW_APPS_HOME`, else the default) and exchanges it for a short-lived token at `POST /api/apps/lich-night-shift/token`.
 
 ### server.js
 
-`server.js` reads the body and calls `verifyProxy(req)` before routing. On failure it returns 401 with `{"error":"unsigned"}` and nothing else runs. There is no own HMAC code. The test helper `sign(method, path, body, secret)` builds `X-Crew-Proxy` with the same formula and a test secret (decision 27).
+`server.js` reads the body and calls `verifyProxy(req)` before routing. On failure it returns 401 with `{"error":"unsigned"}` and nothing else runs. The test helper `sign(method, path, body, secret)` builds `X-Crew-Proxy` with the same formula (decision 27).
 
 | Method | Path | Caller | Body | Reply |
 | --- | --- | --- | --- | --- |
@@ -76,7 +84,7 @@ The only file importing `@kirocrew/app-sdk`. Exports `verifyProxy(req)` (`verify
 | POST | `/command` | Skill | `{"text":"merge acme/demo#1"}` | `{"reply":"..."}` |
 | GET | `/results` | UI page | none | `{"results":[record, ...]}` newest first |
 
-`/tick` and `/scan` each hold an in-process busy flag, so a slow check never overlaps the next cron.
+`/tick` and `/scan` each hold a busy flag, so checks never overlap.
 
 ### config.js
 
@@ -252,7 +260,7 @@ Lint is `npm run lint` (`tsc -p .` then `node scripts/check-syntax.js`). Revival
 1. Crons message an agent, which calls `/tick` or `/scan`, and the Skill forwards raw text to one route: crons cannot run code, and all logic and parsing stay in tested backend code.
 2. One narrow job per agent keeps prompts short.
 3. Every route checks `verifyProxy` and returns 401 on failure, since the backend can merge.
-4. The review says to use `@kirocrew/app-sdk` in the backend, but its docs show only UI pages resolving it from the host, so `sdk.js` isolates the import. Risk: if a backend method is missing at first install, only `sdk.js` changes, calling the matching gateway endpoint with `fetch` and the app token from `POST /api/apps/lich-night-shift/token`.
+4. `@kirocrew/app-sdk` is not on npm (404) and the host resolves it at runtime, so there is no npm dependency: `sdk.js` imports it dynamically with a gateway fallback, the UI build marks host libraries external, and `types/kirocrew-app-sdk.d.ts` serves `tsc`. So `npm ci` and the tests work without the host.
 5. Code comes from the tarball API piped into `tar`, never `git clone`, so the token never lands in a URL or `.git/config`.
 6. The token is read only from `process.env.GITHUB_TOKEN`; the README explains how to set it for the backend.
 7. Children get an allowlisted Safe_Env, since watched repository tests are untrusted. The README warns they run as the gateway user.
@@ -275,9 +283,9 @@ Lint is `npm run lint` (`tsc -p .` then `node scripts/check-syntax.js`). Revival
 24. `permissions.api` lists `/api/apps/lich-night-shift` (config, token) plus the notification and dispatch prefixes `sdk.js` calls, confirmed at first install.
 25. Pending confirms live in memory: a restart only means asking again.
 26. The UI page reaches the backend through the gateway proxy `/apps/lich-night-shift/api/{path}`.
-27. The E2E helper writes a test secret where `verifyProxyRequest` reads it: through `opts` if supported, else the documented `.app_secret` file in the app's folder under a temporary Crew apps home.
+27. The E2E helper points `KIROCREW_APPS_HOME` at a temp folder holding a test `.app_secret`, which the fallback reads.
 
 ## Needs the user
 
-- **Exact `permissions.api` prefixes** for notifications and dispatch, checked at first install (decision 24).
+- **Exact notification and dispatch paths and `permissions.api` prefixes**, checked at first install (decisions 4, 24).
 - **`GITHUB_TOKEN` reaching the backend**, checked at first install.

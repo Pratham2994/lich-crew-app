@@ -7,9 +7,9 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
 ## Tasks
 
 - [ ] 1. Scaffold the app
-  - Owns: `package.json`, `tsconfig.json`, `app.json`, `scripts/check-syntax.js`.
-  - `package.json`: `"type": "module"`, `engines.node` `>=22.12`, dependency `@kirocrew/app-sdk`, devDependencies `typescript` and `@types/node` only. Scripts: `typecheck` (`tsc -p .`), `lint` (`npm run typecheck && node scripts/check-syntax.js`), `build:ui` (Crew UI build to `ui/dist/index.mjs`), `test` (`node --test test/e2e`).
-  - `tsconfig.json`: `allowJs`, `checkJs`, `strict`, `noEmit`. `check-syntax.js` runs `node --check` on every `.js` file in `backend`, `scripts`, `test`, exiting non-zero on failure.
+  - Owns: `package.json`, `tsconfig.json`, `types/kirocrew-app-sdk.d.ts`, `app.json`, `scripts/check-syntax.js`.
+  - `package.json`: `"type": "module"`, `engines.node` `>=22.12`, no `dependencies`, devDependencies `typescript` and `@types/node` only (decision 4). Scripts: `typecheck` (`tsc -p .`), `lint` (`npm run typecheck && node scripts/check-syntax.js`), `build:ui` (Crew UI build to `ui/dist/index.mjs`, external `@kirocrew/app-sdk`, `react`, `react-dom`, `react/jsx-runtime`, `lucide-react`), `test` (`node --test test/e2e`).
+  - `types/kirocrew-app-sdk.d.ts` loosely declares `verifyProxyRequest`, `sendNotification`, `dispatchAgent`, `getAppDataDir`, `getAppConfig`. `tsconfig.json`: `allowJs`, `checkJs`, `strict`, `noEmit`, includes the types file. `check-syntax.js` runs `node --check` on every `.js` file in `backend`, `scripts`, `test`, exiting non-zero on failure.
   - `app.json`, no `engines`: `setup.configSchema` with `repos` (list of `owner/name`), `chatTarget` (string), `lichCli` (string, default `npx -y lich-cli@0.1.1`). Agents from `agents/coroner.json`, `medium.json`, `inspector.json`, `surgeon.json`; skill `skills/night-shift`. Crons: `every` 600 with a message to Inspector; `cron_expr` `0 3 * * *` with a message to Coroner. Permissions: storage, cron, network, and `permissions.api` listing `/api/apps/lich-night-shift` plus the notification and dispatch prefixes `sdk.js` calls (decision 24). `dependencies.commands` `["node","npm","tar"]`.
   - _Requirements: 7.1, 7.3, 7.4, 7.5, 7.6, 11.10_
 
@@ -20,7 +20,7 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - _Requirements: 2.6, 5.3, 7.2_
   - [ ] 2.2 GitHub client
     - Owns: `backend/github.js`.
-    - `gh(method, path, body)` is the only reader of `process.env.GITHUB_TOKEN` and the only setter of `Authorization`. Exports `listPulls`, `getPull(repo, n)`, `getDefaultBranch`, `getFile(repo, path, ref)` (`null` on 404), `downloadTo(repo, sha, dir)`, `merge(repo, n, sha)`, `commitFiles(repo, branch, baseSha, files, message)`, `openPull(repo, head, base, title, body)`, each as in the design. In Fixture_Mode each export delegates to `fixtures.js`. No `git clone`; never log the redirect URL or put the token in URLs, arguments, logs or files.
+    - `gh(method, path, body)` is the only reader of `process.env.GITHUB_TOKEN` and the only setter of `Authorization`. Exports the design's eight functions, from `listPulls` to `openPull`; `getFile` gives `null` on 404. In Fixture_Mode each export delegates to `fixtures.js`. No `git clone`; never log the redirect URL or put the token in URLs, arguments, logs or files.
     - _Requirements: 1.2, 1.4, 2.1, 4.5, 5.1, 5.2, 5.3, 5.4_
   - [ ] 2.3 Chat client
     - Owns: `backend/chat.js`.
@@ -38,7 +38,7 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - Owns: `backend/report.js`.
     - `toRecord(report, meta)` returns the design's Result record from `totals.recordedMatched` and `totals.recordedReplayed`. Result `same` (replayed > 0, matched = replayed), `differs` (matched < replayed) or `not checked` (replayed = 0). `firstDiff = { input, oldAnswer, newAnswer }` rendered from the first `failures[]` entry whose `from` has `soulChecksum`, or `null`. `failedChecks`: `{ name, detail }` per `safety[]` entry not `pass`, and `{ name: advisoryId, detail: "attack inputs slow" }` per `advisories[]` entry with status `fail`. `errorRecord(meta, step)` gives `error: <step>`, counts 0, `firstDiff` `null`.
     - Rendering (Req 3.9). Object values are `{t:"object", v:[{key, value}]}`; read entries by key, never position. Input entries: `call`, `kind`, `exportPath` (optional string array), `member` (optional), `args` (array value), `failedThrough` (optional). Input: `member`, else `exportPath` joined `.`, then `(`, rendered `args` items joined `, `, `)`, e.g. `test("http://a.b")`. Answer from the outcome's `outcome` entry: `returned` renders `value`; `threw` gives `throws ` plus rendered `value`; `timeout`, `crashed`, `blocked`, `not-run` print the word.
-    - `render(tagged)` by `t`: `boolean`, `null`, `undefined` the value or tag word; `number` prints `v` as is (may be `NaN`, `Infinity`, `-Infinity`, `-0`); `bigint` `v` plus `n`; `string` a JSON string; `array` `[a, b]` from `v`, a `{hole: true}` item an empty slot; `object` `{ key: value, ... }`; `error` top-level `name` and `message` (no `v`) as `<name>: <message>`; `regexp` top-level `source` and `flags` as `/source/flags`; any other tag `<t>`. Cut each rendered input and answer to 200 characters plus `...`.
+    - `render(tagged)` handles each `t` as listed in the design's report.js section (`number` `v` printed as is, `error` and `regexp` from top-level fields, a `{hole: true}` array item an empty slot, any other tag `<t>`). Cut each rendered input and answer to 200 characters plus `...`.
     - `resultLines(record)`: prefix `<repo>#<n> <pkg> <old> -> <new>: ` then `N of N calls give the same answer`, `M of N calls differ, first: <input>, <old answer>, <new answer>` (M = replayed - matched; without `firstDiff` the line ends at `calls differ`), `not checked: no test calls <pkg>` or `error: <step>`; then `note: <name>: <detail>` per Failed_Check.
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.9, 3.10, 3.11_
   - [ ] 2.7 Store
@@ -47,7 +47,7 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - _Requirements: 1.6, 1.7, 3.7, 3.8_
   - [ ] 2.8 SDK wrapper and config
     - Owns: `backend/sdk.js`, `backend/config.js`.
-    - `sdk.js` is the only `@kirocrew/app-sdk` import. Exports `verifyProxy`, `notify`, `dispatchSurgeon`, `dataDir` and `readSettings` as in the design.
+    - `sdk.js`, the only `@kirocrew/app-sdk` import, runs `await import("@kirocrew/app-sdk")` once in try/catch. Exports `verifyProxy`, `notify`, `dispatchSurgeon`, `dataDir`, `readSettings`, each using the SDK call when present, else the fallback: gateway `http://localhost:<KIROCREW_PORT or 5476>`; `.app_secret` under `KIROCREW_APPS_HOME` or the default Crew apps home, exchanged at `POST /api/apps/lich-night-shift/token`; config `GET /api/apps/lich-night-shift/config`; `verifyProxy` checks `X-Crew-Proxy` `<timestamp>:<hex hmac>`, HMAC-SHA256 over `timestamp:method:/api/path[?query]:sha256(body)`, ±60 s, `crypto.timingSafeEqual`.
     - `config.js`: `loadConfig()` returns the design's shape from `readSettings()` and `dataDir()`. `lichCli` and `NIGHT_SHIFT_SURGEON_CMD` split on spaces. With `NIGHT_SHIFT_FIXTURES=<dir>`, settings come from `<dir>/settings.json` and `dataDir` is `<dir>/data`.
     - _Requirements: 4.2, 7.1, 7.2, 11.3_
   - [ ] 2.9 Fixture projects
@@ -88,8 +88,8 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
 
 - [ ] 5. Phase 1 end-to-end test
   - Owns: `test/e2e/helpers.js`, `test/e2e/phase1.test.js`.
-  - Helpers fail at once with `NIGHT_SHIFT_LICH_CLI is not set` when it is missing, else copy the fixture to a temp folder, write the variable into `settings.json` `lichCli`, write the test secret per decision 27, start `backend/server.js` with `NIGHT_SHIFT_FIXTURES`, and read Outbox `text` values. `sign(method, path, body, secret)` sets `X-Crew-Proxy` to `<timestamp>:<hmac>`, HMAC-SHA256 over `timestamp:method:/api/path[?query]:sha256(body)`.
-  - Call `/tick` twice, then `status`. Assert: exactly 2 result lines; `acme/demo#1 url-regex 5.0.0 -> 5.0.1: N of N calls give the same answer`; `acme/demo#2 url-regex 5.0.0 -> 5.0.2: M of N calls differ, first: <input>, <old answer>, <new answer>`; a line starting `note: redos: ` after each result line; unsigned `/tick` gets 401. No merge verdict. Take N, M, the input and both answers from the first real fixture run, accepting any M with 0 < M < N (M may exceed 1), then fix them in the test as literal strings.
+  - Helpers fail at once with `NIGHT_SHIFT_LICH_CLI is not set` when it is missing, else copy the fixture to a temp folder, write the variable into `settings.json` `lichCli`, set `KIROCREW_APPS_HOME` to a temp folder holding `lich-night-shift/.app_secret` with the test secret (decision 27), start `backend/server.js` with it and `NIGHT_SHIFT_FIXTURES`, and read Outbox `text` values. `sign(method, path, body, secret)` builds `X-Crew-Proxy` by the 2.8 formula.
+  - Call `/tick` twice, then `status`. Assert: exactly 2 result lines; `acme/demo#1 url-regex 5.0.0 -> 5.0.1: N of N calls give the same answer`; `acme/demo#2 url-regex 5.0.0 -> 5.0.2: M of N calls differ, first: <input>, <old answer>, <new answer>`; a line starting `note: redos: ` after each result line; unsigned `/tick` gets 401. No merge verdict. Take N, M, the input and both answers from the first real fixture run, accepting any M with 0 < M < N, then fix them as test literals.
   - _Requirements: 4.2, 11.5, 11.6, 11.9, 11.11, 11.12, 11.13_
 
 - [ ] 6. Phase 1 milestone: `npm test` and `npm run lint` pass on Node 22 and 24; ask the user if questions arise.
