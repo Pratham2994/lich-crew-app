@@ -2,35 +2,33 @@
 
 ## Overview
 
-Plain ESM JavaScript with JSDoc, only `node:` modules and global `fetch`. Each task lists the files it owns; tasks in one wave own different files and code against the interfaces given here. Between milestones a task ends with `npm run lint` and `npm run build:ui`. Each phase gets one end-to-end test (`node --test`, `strictEqual` on fixed strings, never `deepStrictEqual` or `util.isDeepStrictEqual`, passing on Node 22 and 24). Phase 3 is stretch and starts only after the phase 1 and phase 2 tests pass.
+Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sdk`. Tasks in one wave own different files and code against the design's interfaces. Every non-milestone task ends with `npm run typecheck`, `npm run lint` and `npm run build:ui`. Each phase gets one end-to-end test (`node --test`, `strictEqual` on fixed values, never `deepStrictEqual` or `util.isDeepStrictEqual`, Node 22 and 24).
 
 ## Tasks
 
-- [ ] 1. Scaffold the app and config
-  - Owns: `package.json`, `tsconfig.json`, `app.json`, `scripts/check-syntax.js`, `backend/config.js`.
-  - `package.json`: `"type": "module"`, `engines.node` `>=22.12`, devDependencies `typescript` and `@types/node` only. Scripts: `typecheck` (`tsc -p .`), `lint` (`npm run typecheck && node scripts/check-syntax.js`), `build:ui` (Crew UI build, `ui/src/index.jsx` to `ui/dist/index.mjs`), `test` (`node --test test/e2e`).
-  - `tsconfig.json`: `allowJs`, `checkJs`, `strict`, `noEmit`. `check-syntax.js` runs `node --check` on every `.js` file in `backend`, `scripts`, `test` and exits non-zero on failure.
-  - `app.json`: `setup.configSchema` with `repos` (list of `owner/name`), `chatTarget` (string), `lichCli` (string, default `npx lich-cli@0.1.0`). Agents Coroner, Medium, Inspector, Surgeon. Crons: every 600 seconds to Inspector, `0 3 * * *` to Coroner. Permissions: storage, cron, network, API access to the notification route and `/api/apps/lich-night-shift` only. Required commands `node`, `npm`, `tar`.
-  - `config.js`: `loadConfig()` returns `{ repos, chatTarget, lichCli: string[], dataDir, fixtures, surgeonCmd, proxySecret }`. `lichCli` and `NIGHT_SHIFT_SURGEON_CMD` split on spaces. With `NIGHT_SHIFT_FIXTURES=<dir>`, settings come from `<dir>/settings.json` and data goes to `<dir>/data` unless Crew sets a folder.
-  - Ends with `npm run lint`.
-  - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 11.10_
+- [ ] 1. Scaffold the app
+  - Owns: `package.json`, `tsconfig.json`, `app.json`, `scripts/check-syntax.js`.
+  - `package.json`: `"type": "module"`, `engines.node` `>=22.12`, dependency `@kirocrew/app-sdk`, devDependencies `typescript` and `@types/node` only. Scripts: `typecheck` (`tsc -p .`), `lint` (`npm run typecheck && node scripts/check-syntax.js`), `build:ui` (Crew UI build to `ui/dist/index.mjs`), `test` (`node --test test/e2e`).
+  - `tsconfig.json`: `allowJs`, `checkJs`, `strict`, `noEmit`. `check-syntax.js` runs `node --check` on every `.js` file in `backend`, `scripts`, `test`, exiting non-zero on failure.
+  - `app.json`, no `engines`: `setup.configSchema` with `repos` (list of `owner/name`), `chatTarget` (string), `lichCli` (string, default `npx -y lich-cli@0.1.1`). Agents from `agents/coroner.json`, `medium.json`, `inspector.json`, `surgeon.json`; skill `skills/night-shift`. Crons: `every` 600 with a message to Inspector; `cron_expr` `0 3 * * *` with a message to Coroner. Permissions: storage, cron, network, and `permissions.api` listing `/api/apps/lich-night-shift` plus the notification and dispatch prefixes `sdk.js` calls (decision 24). `dependencies.commands` `["node","npm","tar"]`.
+  - _Requirements: 7.1, 7.3, 7.4, 7.5, 7.6, 11.10_
 
 - [ ] 2. Core modules (parallel)
   - [ ] 2.1 Child process runner
     - Owns: `backend/runner.js`.
-    - Exports `StepError` (with `step`), `safeEnv()`, `run(step, cmd, args, { cwd, timeoutMs })`, `lich(step, args, cwd)`, `log()`, `redact()`. `safeEnv()` copies `process.env` without `GITHUB_TOKEN`, `GH_TOKEN` or any key ending `_TOKEN`. `run` uses `shell: false`, `env: safeEnv()`, rejects with `StepError` on non-zero exit, timeout or spawn failure, logs the last 2 KB of stderr. `lich` prepends `lichCli`. `log` passes text through `redact`, which replaces the token value.
+    - Exports `StepError` (with `step`), `safeEnv()`, `run(step, cmd, args, { cwd, timeoutMs })`, `lich(step, args, cwd)`, `log()`, `redact()`. `safeEnv()` builds a new object holding only `PATH`, `HOME`, `TMPDIR`, `LANG`, `NODE_*` and `npm_config_*`. `run` uses `shell: false` and `safeEnv()`, rejects with `StepError` on non-zero exit, timeout or spawn failure, and logs the last 2 KB of stderr. `lich` prepends the split `lichCli`. `log` applies `redact` (replaces the token value).
     - _Requirements: 2.6, 5.3, 7.2_
   - [ ] 2.2 GitHub client
     - Owns: `backend/github.js`.
-    - `gh(method, path, body)` is the only reader of `GITHUB_TOKEN` and the only setter of `Authorization`. Exports `listPulls`, `getPull(repo, n)`, `getDefaultBranch`, `getFile(repo, path, ref)` (`null` on 404), `downloadTo(repo, sha, dir)` (`/tarball/<sha>` piped to `tar -xz --strip-components=1 -C <dir>`), `merge(repo, n, sha)` (`PUT /pulls/{n}/merge` with `{ sha }`), `commitFiles(repo, branch, baseSha, files, message)` (blobs, tree with `base_tree`, commit, create or update ref), `openPull(repo, head, base, title, body)`. In fixture mode each export delegates to the same name in `fixtures.js`. No `git clone`; never log the redirect URL; the token stays out of URLs, arguments, logs and files.
+    - `gh(method, path, body)` is the only reader of `process.env.GITHUB_TOKEN` and the only setter of `Authorization`. Exports `listPulls`, `getPull(repo, n)`, `getDefaultBranch`, `getFile(repo, path, ref)` (`null` on 404), `downloadTo(repo, sha, dir)` (`/tarball/<sha>` piped to `tar -xz --strip-components=1 -C <dir>`), `merge(repo, n, sha)` (`PUT /pulls/{n}/merge` with `{ sha }`), `commitFiles(repo, branch, baseSha, files, message)` (blobs, tree with `base_tree`, commit, create or update ref), `openPull(repo, head, base, title, body)`. In Fixture_Mode each export delegates to `fixtures.js`. No `git clone`; never log the redirect URL or put the token in URLs, arguments, logs or files.
     - _Requirements: 1.2, 1.4, 2.1, 4.5, 5.1, 5.2, 5.3, 5.4_
   - [ ] 2.3 Chat client
     - Owns: `backend/chat.js`.
-    - `post(text)` sends to `chatTarget` through the gateway notification route, or calls `fixtures.post(text)` in fixture mode.
+    - `post(text)` calls `sdk.notify(text)`, or `fixtures.post(text)` in Fixture_Mode.
     - _Requirements: 3.4, 11.2_
   - [ ] 2.4 Fixture stand-ins and Outbox
     - Owns: `backend/fixtures.js`.
-    - Same exports as `github.js`, plus `post(text)` and `getCatalogue()`. Pulls come from `prs.json`. Default branch is `main`, mapped to `base/`. `baseSha` maps to `base/`, each `headSha` to its `headDir`; copy with `fs.cp`, skipping `node_modules`. Catalogue from `catalogue.json`. Append to `outbox.jsonl`: `{"type":"post","target","text"}`, `{"type":"pull","repo","branch","title","files"}` from `openPull`, `{"type":"merge","repo","number","sha"}`, and `{"type":"push","repo","branch","files"}` when `commitFiles` updates an existing branch. No network requests.
+    - Same exports as `github.js`, plus `post(text)` and `getCatalogue()`. Pulls from `prs.json`. Default branch `main` and `baseSha` map to `base/`, each `headSha` to its `headDir`; copy with `fs.cp`, skipping `node_modules`. Catalogue from `catalogue.json`. Append the design's `post`, `pull` (from `openPull`), `merge` and `push` (when `commitFiles` updates an existing branch) lines to `outbox.jsonl`. No network requests.
     - _Requirements: 11.1, 11.2_
   - [ ] 2.5 Lockfile diff
     - Owns: `backend/lockfile.js`.
@@ -38,86 +36,88 @@ Plain ESM JavaScript with JSDoc, only `node:` modules and global `fetch`. Each t
     - _Requirements: 1.5_
   - [ ] 2.6 Report to Result
     - Owns: `backend/report.js`.
-    - `toRecord(report, meta)` returns `{ repo, number, sha, pkg, old, new, matched, replayed, result, firstDiff, failedSafety, time }`, from `totals.recordedMatched` and `totals.recordedReplayed`. Result `same` (replayed > 0, matched = replayed), `differs` (matched < replayed) or `not checked` (replayed = 0). `firstDiff = { k, input, oldAnswer, newAnswer }` from `failures[0]`; `k` is its 1-based index or `matched + 1`. `failedSafety` holds `{ name, detail }` for each safety entry not `pass`. `errorRecord(meta, step)` gives `error: <step>`, counts 0, `firstDiff` `null`.
-    - `resultLines(record)`: prefix `<repo>#<n> <pkg> <old> -> <new>: ` then `N of N calls give the same answer`, `call K of N differs: <input>, <old answer>, <new answer>`, `not checked: no test calls <pkg>` or `error: <step>`; then one `note: <name>: <detail>` per failed check. Values via `JSON.stringify`, cut to 200 characters plus `...`.
-    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+    - `toRecord(report, meta)` returns the design's Result record from `totals.recordedMatched` and `totals.recordedReplayed`. Result `same` (replayed > 0, matched = replayed), `differs` (matched < replayed) or `not checked` (replayed = 0). `firstDiff = { input, oldAnswer, newAnswer }` rendered from the first `failures[]` entry whose `from` has `soulChecksum`, or `null`. `failedChecks`: `{ name, detail }` per `safety[]` entry not `pass`, and `{ name: advisoryId, detail: "attack inputs slow" }` per `advisories[]` entry with status `fail`. `errorRecord(meta, step)` gives `error: <step>`, counts 0, `firstDiff` `null`.
+    - `render(tagged)` (Req 3.9): `boolean`, `number`, `null`, `undefined` literal; `string` and other values JSON; `args` items joined `, `; `error` `throws <name>: <message>`; cut to 200 characters plus `...`.
+    - `resultLines(record)`: prefix `<repo>#<n> <pkg> <old> -> <new>: ` then `N of N calls give the same answer`, `M of N calls differ, first: <input>, <old answer>, <new answer>` (M = replayed - matched; without `firstDiff` the line ends at `calls differ`), `not checked: no test calls <pkg>` or `error: <step>`; then `note: <name>: <detail>` per Failed_Check.
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.9, 3.10, 3.11_
   - [ ] 2.7 Store
     - Owns: `backend/store.js`.
-    - `readResults()`, `putResult(record)` keyed `<owner/name>#<n>@<sha>`, `hasResult(key)`, `latestFor(repo, n)`, `readScan()`, `writeScan(state)`. Files `results.json` and `scan-last.json` with `"version": 1`. Write to `<file>.tmp-<pid>`, then rename; one promise chain serialises writes.
+    - `readResults()`, `putResult(record)` keyed `<owner/name>#<n>@<sha>`, `hasResult(key)`, `latestFor(repo, n)`, `readScan()` (`null` when missing), `writeScan(state)`. Files `results.json` and `scan-last.json` with `"version": 1` under `sdk.dataDir()` (config `dataDir` in Fixture_Mode). Write to `<file>.tmp-<pid>`, rename; one promise chain serialises writes.
     - _Requirements: 1.6, 1.7, 3.7, 3.8_
-  - [ ] 2.8 Proxy signature
-    - Owns: `backend/proxy-auth.js`.
-    - `sign(secret, method, path, body)`: HMAC-SHA256 hex over `<method>\n<path>\n<body>`. `verify(req, body)` checks the `X-Crew-Proxy` header with `crypto.timingSafeEqual`.
-    - _Requirements: 4.2_
+  - [ ] 2.8 SDK wrapper and config
+    - Owns: `backend/sdk.js`, `backend/config.js`.
+    - `sdk.js` is the only `@kirocrew/app-sdk` import. Exports `verifyProxy(req)` (`verifyProxyRequest(req, "lich-night-shift", opts)`), `notify(text)` (`sendNotification` to `chatTarget`), `dispatchSurgeon(prompt)` (`dispatchAgent`), `dataDir()` (`getAppDataDir`), `readSettings()` (`GET /api/apps/lich-night-shift/config`).
+    - `config.js`: `loadConfig()` returns the design's shape from `readSettings()` and `dataDir()`. `lichCli` and `NIGHT_SHIFT_SURGEON_CMD` split on spaces. With `NIGHT_SHIFT_FIXTURES=<dir>`, settings come from `<dir>/settings.json` and `dataDir` is `<dir>/data`.
+    - _Requirements: 4.2, 7.1, 7.2, 11.3_
   - [ ] 2.9 Fixture projects
     - Owns: `test/fixtures/night-shift/` except `surgeon.js`.
-    - `settings.json`: `repos` `["acme/demo"]`, `chatTarget` `#deps`. `base/` depends on `url-regex@5.0.0` with a lockfile and `test/url.test.js` making 4 fixed calls `urlRegex({ exact: true }).test(s)`. `src/url-regex-5.0.1/` is 5.0.0 with the version changed; `src/url-regex-5.0.2/` changes one line so call 2 answers `false`. Pack them to `head-same/vendor/url-regex-5.0.1.tgz` and `head-bad/vendor/url-regex-5.0.2.tgz`; `head-same/` and `head-bad/` copy `base/` with `file:` dependencies and real lockfiles.
-    - `prs.json`: `acme/demo#1` (head `same0001`, `head-same/`), `acme/demo#2` (head `bad00002`, `head-bad/`, branch `dependabot/npm_and_yarn/url-regex-5.0.2`), both by `dependabot[bot]`, one human pull request, a shared `baseSha`. `catalogue.json`: `{"revivals":[{"package":"url-regex","checked":true,"from":["5.0.0"],"override":"npm:url-regex-safe@4.0.0"}]}`.
+    - `settings.json`: `repos` `["acme/demo"]`, `chatTarget` `#deps`, `lichCli` (overwritten by the test). `base/` depends on `url-regex@5.0.0` from npm with a lockfile and `test/url.test.js` calling `urlRegex` several ways, once with `{ strict: false }`. `src/url-regex-5.0.1/` is 5.0.0 with a new version; `src/url-regex-5.0.2/` changes only the `strict: false` path (one recorded call differs), default regex source unchanged. Pack them to `head-same/vendor/url-regex-5.0.1.tgz` and `head-bad/vendor/url-regex-5.0.2.tgz`; `head-same/` and `head-bad/` copy `base/` with `file:` dependencies and real lockfiles.
+    - `prs.json`: `acme/demo#1` (head `same0001`, `head-same/`), `acme/demo#2` (head `bad00002`, `head-bad/`, branch `dependabot/npm_and_yarn/url-regex-5.0.2`), both by `dependabot[bot]`, one human pull request, a shared `baseSha`. `catalogue.json`: `{ "formatVersion": 1, "items": [] }`.
     - _Requirements: 11.1, 11.4_
-  - [ ] 2.10 Skill and agent prompts
-    - Owns: `skills/night-shift/SKILL.md`, `agents/coroner.md`, `agents/medium.md`, `agents/inspector.md`, `agents/surgeon.md`.
-    - Skill (on Medium): send messages starting `status`, `why`, `merge`, `revive all` or `shim` unchanged as `{"text": ...}` to `POST /api/apps/lich-night-shift/command`, show `reply` as is. Inspector calls `POST /tick`, Coroner `POST /scan`, each reporting the JSON reply. Surgeon reads the spec file, writes only `.lich/shims/<pkg>/package.json` and `index.js`, and stops.
-    - _Requirements: 1.1, 4.1, 8.1_
+  - [ ] 2.10 Skill and agents
+    - Owns: `skills/night-shift/SKILL.md`, `agents/coroner.json`, `agents/medium.json`, `agents/inspector.json`, `agents/surgeon.json`.
+    - `SKILL.md` frontmatter: name, description, triggers, always. Body: send messages starting `status`, `why`, `merge`, `revive all` or `shim` unchanged as `{"text": ...}` to `POST /api/apps/lich-night-shift/command`; show `reply` as is. Agent files have name, model, description, prompt, tools; Medium carries the Skill. Inspector calls `POST /tick`, Coroner `POST /scan`, each reporting the JSON reply. Surgeon reads the spec file, writes only `.lich/shims/<pkg>/package.json` and `index.js`, and stops.
+    - _Requirements: 1.1, 4.1, 7.3, 8.1_
   - [ ] 2.11 Results page
     - Owns: `ui/src/index.jsx`, `ui/dist/index.mjs`.
-    - Fetch `GET /results`. `PageHeader` "Night Shift"; `Card` with a table of repo, PR, package, `old -> new`, calls same (`matched of replayed`), result as `Badge`, time. Empty: `EmptyState` "No checks yet. Night Shift looks for bot pull requests every 10 minutes." Commit the build. Ends with `npm run build:ui`.
+    - Fetch `/apps/lich-night-shift/api/results`. SDK `PageHeader` "Night Shift"; SDK `Card` holding a plain HTML `<table>` of repo, PR, package, `old -> new`, calls same (`matched of replayed`), result as `Badge`, time. Empty: `EmptyState` "No checks yet. Night Shift looks for bot pull requests every 10 minutes."
     - _Requirements: 6.1, 6.2, 6.3_
 
 - [ ] 3. Phase 1 flow
   - [ ] 3.1 Upgrade check
     - Owns: `backend/check.js`.
-    - `checkUpgrade({ repo, n, baseSha, headSha, pkg })`: two temp folders, steps `download`, `npm ci base`, `npm ci head`, `record` (`lich record <pkg>` in Base_Copy), `check` (`lich check <pkg> --new <Head_Copy>/node_modules/<pkg> --json` in Base_Copy, output and exit code ignored), `report` (read `<Base_Copy>/.lich/reports/<pkg>.json`). Delete both folders in `finally`. Also export `prepareCopies` that keeps the folders, for the shim loop.
+    - `checkUpgrade({ repo, n, baseSha, headSha, pkg })`: two temp folders, steps `download`, `npm ci base`, `npm ci head`, `record` (`lich record <pkg>` in Base_Copy), `check` (`lich check <pkg> --new <Head_Copy>/node_modules/<pkg> --json` in Base_Copy, output and exit code ignored; fails only if it cannot start or times out), `report` (read `<Base_Copy>/.lich/reports/<pkg>.json`). Delete both folders in `finally`. `prepareCopies` keeps the folders for the shim loop.
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8_
   - [ ] 3.2 Status, why and merge
     - Owns: `backend/commands.js`.
     - `handle(text)` returns the reply.
     - status: `<repo>#<n> <pkg> <old> -> <new>: <result> (<matched> of <replayed>)` per latest Result, or `no checks yet`. why: the differs line (or `<repo>#<n>: no differing call`) then note lines; no Result: `no result for <repo>#<n>`.
-    - merge reads the current head with `getPull`. `same`, no failed safety: merge with the stored sha, reply `merged <repo>#<n> at <sha7>`. `same` with failed safety: store a pending question, reply `<repo>#<n> has failed safety checks: <names>. Reply "merge <repo>#<n> confirm" within 30 minutes to merge.` Refusals start `not merging <repo>#<n>: ` and end `no result for head <sha7>`, `result is <result>`, `confirm came after 30 minutes`, `head changed from <sha7> to <sha7>` or `no pending question`. GitHub error: `merge failed for <repo>#<n>: <status> <message>`. Pending confirms are an in-memory map.
+    - merge reads the current head with `getPull`. `same`, no Failed_Check: merge with the stored sha, reply `merged <repo>#<n> at <sha7>`. `same` with Failed_Checks: store a pending question, reply `<repo>#<n> has failed checks: <names>. Reply "merge <repo>#<n> confirm" within 30 minutes to merge.` Refusals start `not merging <repo>#<n>: ` and end `no result for head <sha7>`, `result is <result>`, `confirm came after 30 minutes`, `head changed from <sha7> to <sha7>` or `no pending question`. GitHub error: `merge failed for <repo>#<n>: <status> <message>`. Pending confirms live in memory.
     - _Requirements: 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.10_
   - [ ] 3.3 Tick loop
     - Owns: `backend/tick.js`.
-    - `tick()`: per repo, list pulls, keep `dependabot[bot]` and `renovate[bot]`, fetch both lockfiles, `diffOne`, skip on `null` or a stored Result. Else check, store, post `resultLines` joined by newlines. A `StepError` stores and posts `errorRecord`. Lockfile fetch errors are logged and retried next tick. Returns `{ checked, skipped }`.
+    - `tick()`: per repo, list pulls, keep `dependabot[bot]` and `renovate[bot]`, fetch both lockfiles, `diffOne`, skip on `null` or a stored Result. Else check, store, post `resultLines` joined by newlines. A `StepError` stores and posts `errorRecord`; lockfile fetch errors are logged and retried next tick. Returns `{ checked, skipped }`.
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.7, 3.4_
   - [ ] 3.4 HTTP server
     - Owns: `backend/server.js`.
-    - Read body, `verify`; unsigned gets 401 `{"error":"unsigned"}`. `POST /tick` returns `{"checked":n,"skipped":n}` or `{"busy":true}` (busy flag); `POST /command` returns `{"reply":...}`; `GET /results` returns `{"results":[...]}` newest first.
+    - Read the body, then `verifyProxy(req)`; on failure return 401 `{"error":"unsigned"}` and run nothing. `POST /tick` returns `{"checked":n,"skipped":n}` or `{"busy":true}` (busy flag); `POST /command` returns `{"reply":...}`; `GET /results` returns `{"results":[...]}` newest first.
     - _Requirements: 1.1, 4.1, 4.2, 6.1_
 
-- [ ] 4. Checkpoint: `npm run lint` and `npm run build:ui` pass; ask the user if questions arise.
+- [ ] 4. Checkpoint: `npm run typecheck`, `npm run lint` and `npm run build:ui` pass; ask the user if questions arise.
 
 - [ ] 5. Phase 1 end-to-end test
   - Owns: `test/e2e/helpers.js`, `test/e2e/phase1.test.js`.
-  - Helpers copy the fixture to a temp folder, start `backend/server.js` with `NIGHT_SHIFT_FIXTURES` and a test secret, sign requests with `sign`, and read Outbox `text` values.
-  - Call `/tick` twice, then `status`. Assert: exactly 2 result lines; `acme/demo#1 url-regex 5.0.0 -> 5.0.1: 4 of 4 calls give the same answer`; `acme/demo#2 url-regex 5.0.0 -> 5.0.2: call 2 of 4 differs: <input>, true, false` with `<input>` the literal the fixture produces; a line starting `note: redos: ` after each result line; unsigned `/tick` gets 401. No merge verdict.
-  - _Requirements: 4.2, 11.5, 11.6, 11.9_
+  - Helpers fail at once with `NIGHT_SHIFT_LICH_CLI is not set` when it is missing, else copy the fixture to a temp folder, write the variable into `settings.json` `lichCli`, write the test secret per decision 27, start `backend/server.js` with `NIGHT_SHIFT_FIXTURES`, and read Outbox `text` values. `sign(method, path, body, secret)` sets `X-Crew-Proxy` to `<timestamp>:<hmac>`, HMAC-SHA256 over `timestamp:method:/api/path[?query]:sha256(body)`.
+  - Call `/tick` twice, then `status`. Assert: exactly 2 result lines; `acme/demo#1 url-regex 5.0.0 -> 5.0.1: N of N calls give the same answer`; `acme/demo#2 url-regex 5.0.0 -> 5.0.2: M of N calls differ, first: <input>, <old answer>, <new answer>`; a line starting `note: redos: ` after each result line; unsigned `/tick` gets 401. No merge verdict. N, M, the input and both answers are taken from the first real fixture run and then written into the test as fixed literals.
+  - _Requirements: 4.2, 11.5, 11.6, 11.9, 11.11, 11.12, 11.13_
 
 - [ ] 6. Phase 1 milestone: `npm test` and `npm run lint` pass on Node 22 and 24; ask the user if questions arise.
 
 - [ ] 7. Phase 2: death notices and revivals
   - [ ] 7.1 Catalogue parser
     - Owns: `backend/catalogue.js`.
-    - `parseCatalogue(json)` returns `Map<pkg, { from, override }>` for `checked: true` entries; missing `from` means every version. `fetchCatalogue()` gets `https://lich-teal.vercel.app/api/catalogue`, or `fixtures.getCatalogue()`.
+    - `parseCatalogue(json)` rejects any `formatVersion` other than 1 and returns `Map<original, { revival, latestVersion }>` for items with `alive` true. `fetchCatalogue()` gets `https://lich-teal.vercel.app/api/catalogue`, or `fixtures.getCatalogue()`.
     - _Requirements: 9.1, 9.2_
   - [ ] 7.2 Nightly scan
     - Owns: `backend/scan.js`.
-    - `scan()`: per repo, put default branch `package-lock.json` and `package.json` in a temp folder and run `lich scan --json` there, no install. Per package: `dead` if any repo says so, reasons unioned, repo to version map, `fix`, `command`. Newly `dead` or a new reason string: post `Death notice: <pkg>`, `reason: <reasons joined by "; ">`, `repos: <a, b>`, `fix: <fix>`, `run: <command>` and record `notices.<pkg> = { repos, time }`. Then `writeScan`. Returns `{ notices: n }`.
-    - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6_
+    - `scan()`: per repo, write default branch `package.json` and `package-lock.json` to a temp folder and run `lich scan --json` there, no install. Read `dead[]` as in the glossary. Compare each (repo, package) with `readScan()`: notice when newly `dead` or `fix-now`, or an advisory id is new; a package absent from an existing state had no tier. If `readScan()` is `null`, store a baseline and post nothing. Each notice is one post: `Death notice: <pkg>`, `reason: <kinds and advisory ids joined by ", ">`, `repos: <every Watched_Repo containing it, joined by ", ">`, `fix: <recommended.fix>`, and `run: <recommended.command>` only when present. Store the design's Scan state with `writeScan`. Returns `{ notices: n }`.
+    - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8_
   - [ ] 7.3 README
     - Owns: `README.md`.
-    - Setup in about 2 minutes: install, set `repos`, `chatTarget`, optional `lichCli`, add `GITHUB_TOKEN` to the Crew `.env`. List the chat commands. Leave a placeholder for a screenshot of a real chat result, captured by hand.
-    - _Requirements: 7.7_
+    - About 2 minute setup: install, set `repos`, `chatTarget`, optional `lichCli`, and set `GITHUB_TOKEN` for the Backend. Warn that Watched_Repo tests run as the gateway user with its file access, so watch only trusted repositories. List the chat commands. Leave a placeholder for a screenshot of a real chat result, captured by hand.
+    - _Requirements: 7.7, 7.8_
   - [ ] 7.4 Revival pull requests
     - Owns: `backend/revive.js`.
-    - `revive(pkg, confirmed)`: no notice: `no death notice for <pkg> yet`. Repos from the last notice whose version is in `from`; none: `no checked revival in the catalogue for <pkg>`. More than one, unconfirmed: `revive all <pkg> would open <n> pull requests: <repos>. Reply "revive all <pkg> confirm" to open them.` Per repo: download the default branch, set `overrides.<pkg>`, run `npm install --package-lock-only --ignore-scripts`, commit both files to `lich/revive-<pkg>`, open a pull request, reply `opened <repo>#<n>: revive <pkg>`.
+    - `revive(pkg, confirmed)`: no notice: `no death notice for <pkg> yet`. No Checked_Revival for `<pkg>`: `no checked revival in the catalogue for <pkg>`. Targets are the repos from the last notice. More than one, unconfirmed: `revive all <pkg> would open <n> pull requests: <repos>. Reply "revive all <pkg> confirm" to open them.` Per repo: download the default branch, set `overrides.<pkg>` to `npm:<revival>@<latestVersion>`, run `npm install --package-lock-only --ignore-scripts`, commit both files to `lich/revive-<pkg>`, open a pull request, reply `opened <repo>#<n>: revive <pkg>` per pull request.
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5_
   - [ ] 7.5 Wire phase 2
     - Owns: `backend/server.js`, `backend/commands.js`.
-    - Add `POST /scan` with its own busy flag, and `revive all <pkg>` plus `revive all <pkg> confirm`. Ends with `npm run lint`.
+    - Add `POST /scan` (`{"notices":n}` or `{"busy":true}`, own busy flag), and `revive all <pkg>` plus `revive all <pkg> confirm`.
     - _Requirements: 8.1, 9.3_
 
 - [ ] 8. Phase 2 end-to-end test
   - Owns: `test/e2e/phase2.test.js`.
-  - Call `/scan` twice. Assert exactly one post with first line `Death notice: url-regex` and the line `repos: acme/demo`.
+  - A comment says the test needs network (registry and advisory sources). Seed `data/scan-last.json` as `{"version":1,"repos":{},"notices":{}}`, call `/scan` twice. Assert exactly one post, first line `Death notice: url-regex`, with the line `repos: acme/demo`.
   - _Requirements: 11.7, 11.9_
 
 - [ ] 9. Phase 2 milestone: `npm test` and `npm run lint` pass on Node 22 and 24; ask the user if questions arise.
@@ -125,28 +125,26 @@ Plain ESM JavaScript with JSDoc, only `node:` modules and global `fetch`. Each t
 - [ ] 10. Phase 3 shims (stretch, only after tasks 6 and 9 pass)
   - [ ] 10.1 Shim loop
     - Owns: `backend/shim.js`.
-    - `shim(repo, n)`: latest Result must be `differs`, else `not shimming <repo>#<n>: result is <result>`. Build copies with `prepareCopies`. Up to 3 tries: write `<Head_Copy>/.lich/shim-spec.md` listing each differing call; run `surgeonCmd` (spec path last, Head_Copy as cwd) or dispatch the Surgeon; add dependency `<pkg>-lich-real` with the head's spec, set `overrides.<pkg>` to `file:./.lich/shims/<pkg>`, run `npm install --ignore-scripts`, re-check with `--new <Head_Copy>/.lich/shims/<pkg>`. All same: push the shim files, `package.json` and `package-lock.json` to the pull request branch and post `<repo>#<n> <pkg>: shim gives the same answer on N of N calls, pushed to <branch>`. After 3 tries: post `<repo>#<n> <pkg>: shim still differs after 3 tries: <input>, <old answer>, <new answer>` for the shortest `JSON.stringify(input)` (lowest index on a tie), push nothing.
+    - `shim(repo, n)`: latest Result must be `differs`, else `not shimming <repo>#<n>: result is <result>`. `prepareCopies`. Up to 3 tries: write `<Head_Copy>/.lich/shim-spec.md` listing each differing call's input and answers; run `surgeonCmd` with the Safe_Env, spec path last and Head_Copy as cwd, or call `sdk.dispatchSurgeon`; add dependency `<pkg>-lich-real` with the head's spec, set `overrides.<pkg>` to `file:./.lich/shims/<pkg>`, run `npm install`, re-check with `--new <Head_Copy>/.lich/shims/<pkg>`; the next try gets only calls still differing. All same: push the Shim files, `package.json` and `package-lock.json` to the pull request branch and post `<repo>#<n> <pkg>: shim gives the same answer on N of N calls, pushed to <branch>`. After 3 tries: post `<repo>#<n> <pkg>: shim still differs after 3 tries: <input>, <old answer>, <new answer>` for the shortest `JSON.stringify(input)` (lowest position on a tie), push nothing.
     - _Requirements: 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 11.3_
   - [ ] 10.2 Stand-in Surgeon
     - Owns: `test/fixtures/night-shift/surgeon.js`.
-    - Writes `.lich/shims/url-regex/package.json` and `index.js`, which requires `url-regex-lich-real` and returns `true` for the call 2 input.
+    - Writes `.lich/shims/url-regex/package.json` and `index.js`, which requires `url-regex-lich-real` and restores the 5.0.0 answer for the `strict: false` path.
     - _Requirements: 11.3_
   - [ ] 10.3 Wire shim command
     - Owns: `backend/commands.js`.
-    - Add `shim <repo>#<n>`. Ends with `npm run lint`.
+    - Add `shim <repo>#<n>`.
     - _Requirements: 4.1, 10.2_
   - [ ] 10.4 Phase 3 end-to-end test
     - Owns: `test/e2e/phase3.test.js`.
-    - After phase 1 state, send `shim acme/demo#2` with `NIGHT_SHIFT_SURGEON_CMD="node <fixture>/surgeon.js"`. Assert `acme/demo#2 url-regex: shim gives the same answer on 4 of 4 calls, pushed to dependabot/npm_and_yarn/url-regex-5.0.2` and exactly one `push` line.
+    - After phase 1 state, send `shim acme/demo#2` with `NIGHT_SHIFT_SURGEON_CMD="node <fixture>/surgeon.js"`. Assert `acme/demo#2 url-regex: shim gives the same answer on N of N calls, pushed to dependabot/npm_and_yarn/url-regex-5.0.2` with N the phase 1 literal, and exactly one `push` line whose `files` include `package-lock.json`.
     - _Requirements: 10.1, 11.8, 11.9_
 
 - [ ] 11. Phase 3 milestone: `npm test` and `npm run lint` pass on Node 22 and 24; ask the user if questions arise.
 
 ## Notes
 
-- No unit or property tests; the three end-to-end tests are the only tests.
-- The proxy secret, port and data folder variables follow the Crew docs and are read only in `config.js`.
-- Revival pull requests are checked by hand against a sandbox repository.
+- Revivals are checked by hand against a sandbox repository.
 
 ## Task Dependency Graph
 
