@@ -1,0 +1,35 @@
+{
+  "acme/demo": {
+    "defaultBranch": "main",
+    "baseSha": "base0000",
+    "pulls": [
+      {
+        "number": 1,
+        "title": "Bump url-regex from 5.0.0 to 5.0.1",
+        "user": "dependabot[bot]",
+        "branch": "dependabot/npm_and_yarn/url-regex-5.0.1",
+        "baseSha": "base0000",
+        "headSha": "same0001",
+        "headDir": "head-same"
+      },
+      {
+        "number": 2,
+        "title": "Bump url-regex from 5.0.0 to 5.0.2",
+        "user": "dependabot[bot]",
+        "branch": "dependabot/npm_and_yarn/url-regex-5.0.2",
+        "baseSha": "base0000",
+        "headSha": "bad00002",
+        "headDir": "head-bad"
+      },
+      {
+        "number": 3,
+        "title": "Add a README note",
+        "user": "alice",
+        "branch": "alice/readme",
+        "baseSha": "base0000",
+        "headSha": "human003",
+        "headDir": "base"
+      }
+    ]
+  }
+}

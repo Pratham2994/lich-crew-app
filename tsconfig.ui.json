@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "jsx": "react-jsx",
+    "rootDir": "ui/src",
+    "outDir": "ui/dist",
+    "skipLibCheck": true
+  },
+  "include": ["ui/src/index.jsx"]
+}
