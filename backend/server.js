@@ -4,6 +4,7 @@ import { verifyProxy } from "./sdk.js";
 import { readResults } from "./store.js";
 import { handle } from "./commands.js";
 import { tick } from "./tick.js";
+import { scan } from "./scan.js";
 import { log } from "./runner.js";
 
 const DEFAULT_PORT = 8787;
@@ -11,6 +12,7 @@ const MAX_BODY_BYTES = 1024 * 1024;
 
 // Each long job holds a flag, so checks never overlap.
 let tickBusy = false;
+let scanBusy = false;
 
 /**
  * The route path without the query, the gateway's `/api/apps/lich-night-shift`
@@ -83,6 +85,16 @@ async function onRequest(req, res) {
       return send(res, 200, await tick());
     } finally {
       tickBusy = false;
+    }
+  }
+
+  if (method === "POST" && route === "/scan") {
+    if (scanBusy) return send(res, 200, { busy: true });
+    scanBusy = true;
+    try {
+      return send(res, 200, await scan());
+    } finally {
+      scanBusy = false;
     }
   }
 

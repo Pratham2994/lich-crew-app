@@ -94,34 +94,34 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
 
 - [x] 6. Phase 1 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
-- [ ] 7. Phase 2: death notices and revivals
-  - [ ] 7.1 Catalogue parser
+- [x] 7. Phase 2: death notices and revivals
+  - [x] 7.1 Catalogue parser
     - Owns: `backend/catalogue.js`.
     - `parseCatalogue(json)` rejects any `formatVersion` other than 1 and returns `Map<original, { revival, latestVersion }>` for items with `alive` true. `fetchCatalogue()` gets `https://lich-teal.vercel.app/api/catalogue`, or `fixtures.getCatalogue()`.
     - _Requirements: 9.1, 9.2_
-  - [ ] 7.2 Nightly scan
+  - [x] 7.2 Nightly scan
     - Owns: `backend/scan.js`.
     - `scan()`: per repo, write default branch `package.json` and `package-lock.json` to a temp folder and run `lich scan --json` there, no install. Output is `{ command, status, message, data }`; read `data.dead[]` (`data.formatVersion` 2) as in the glossary. Compare each (repo, package) with `readScan()`: notice when newly `dead` or `fix-now`, or an advisory id is new; a package absent from an existing state had no tier. If `readScan()` is `null`, store a baseline and post nothing. Each notice is one post in the design's death notice form, `repos:` listing every Watched_Repo containing the package. Store the design's Scan state with `writeScan`. Returns `{ notices: n }`.
     - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8_
-  - [ ] 7.3 README
+  - [x] 7.3 README
     - Owns: `README.md`.
     - Two-minute setup: install, set `repos`, `chatTarget`, optional `lichCli`, and set `GITHUB_TOKEN` for the Backend. Warn that Watched_Repo tests run as the gateway user, so watch only trusted repositories. List the chat commands. Leave a placeholder for a screenshot of a real chat result, captured by hand.
     - _Requirements: 7.7, 7.8_
-  - [ ] 7.4 Revival pull requests
+  - [x] 7.4 Revival pull requests
     - Owns: `backend/revive.js`.
     - `revive(pkg, confirmed)`, replies from the design's Messages table: no notice, or no Checked_Revival for `<pkg>`, gives that reply. Targets are the repos from the last notice. More than one, unconfirmed: the revive question. Per repo: download the default branch, set `overrides.<pkg>` to `npm:<revival>@<latestVersion>`, run `npm install --package-lock-only --ignore-scripts`, commit both files to `lich/revive-<pkg>`, open a pull request, one revived line per pull request.
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5_
-  - [ ] 7.5 Wire phase 2
+  - [x] 7.5 Wire phase 2
     - Owns: `backend/server.js`, `backend/commands.js`.
     - Add `POST /scan` (`{"notices":n}` or `{"busy":true}`, own busy flag), and `revive all <pkg>` plus `revive all <pkg> confirm`.
     - _Requirements: 8.1, 9.3_
 
-- [ ] 8. Phase 2 end-to-end test
+- [x] 8. Phase 2 end-to-end test
   - Owns: `test/e2e/phase2.test.js`.
   - A comment says the test needs network (registry and advisory sources). Seed `data/scan-last.json` as `{"version":1,"repos":{},"notices":{}}`, call `/scan` twice. Assert exactly one post, first line `Death notice: url-regex`, with the line `repos: acme/demo` and no `run:` line (the fix is `revive`, with no command).
   - _Requirements: 11.7, 11.9_
 
-- [ ] 9. Phase 2 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
+- [x] 9. Phase 2 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
 - [ ] 10. Phase 3 shims (stretch, only after tasks 6 and 9 pass)
   - [ ] 10.1 Shim loop

@@ -3,6 +3,7 @@
 import { readResults, latestFor, resultKey } from "./store.js";
 import { getPull, merge, GitHubError } from "./github.js";
 import { resultLines } from "./report.js";
+import { revive } from "./revive.js";
 
 const CONFIRM_MS = 30 * 60 * 1000;
 
@@ -29,7 +30,8 @@ async function dispatch(words) {
       return why(words.slice(1));
     case "merge":
       return mergeCommand(words.slice(1));
-    // case "revive": added by task 7.5 (`revive all <pkg> [confirm]`)
+    case "revive":
+      return reviveCommand(words.slice(1));
     // case "shim": added by task 10.3 (`shim <repo>#<n>`)
     default:
       return `unknown command: ${words[0] ?? ""}`.trimEnd();
@@ -50,6 +52,15 @@ async function status() {
     .sort((a, b) => (a.repo === b.repo ? a.number - b.number : a.repo < b.repo ? -1 : 1))
     .map((r) => `${r.repo}#${r.number} ${r.pkg} ${r.old} -> ${r.new}: ${r.result} (${r.matched} of ${r.replayed})`)
     .join("\n");
+}
+
+/** @param {string[]} args */
+async function reviveCommand(args) {
+  const usage = "usage: revive all <pkg> [confirm]";
+  if (args[0]?.toLowerCase() !== "all" || args.length < 2 || args.length > 3) return usage;
+  const confirm = args.length === 3 && args[2].toLowerCase() === "confirm";
+  if (args.length === 3 && !confirm) return usage;
+  return revive(args[1], confirm);
 }
 
 /** @param {string[]} args */
