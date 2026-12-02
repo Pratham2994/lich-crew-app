@@ -87,20 +87,42 @@ function items(x) {
   return [];
 }
 
-/** @param {any} input */
-function renderInput(input) {
+/**
+ * The call name is the member, else the export path, else the package name (a default export).
+ * @param {any} input
+ * @param {string} pkg
+ */
+function renderInput(input, pkg) {
   const member = word(entry(input, "member"));
-  const head = member || items(entry(input, "exportPath")).map(word).join(".");
+  const head = member || items(entry(input, "exportPath")).map(word).join(".") || pkg;
   const args = items(entry(input, "args")).map((i) => (i && i.hole === true ? "" : render(i)));
   return cut(`${head}(${args.join(", ")})`);
 }
 
-/** @param {any} outcome */
+/** The answer as full text; cutting happens later, once both answers are known. @param {any} outcome */
 function renderAnswer(outcome) {
   const kind = word(entry(outcome, "outcome"));
-  if (kind === "returned") return cut(render(entry(outcome, "value")));
-  if (kind === "threw") return cut(`throws ${render(entry(outcome, "value"))}`);
+  if (kind === "returned") return render(entry(outcome, "value"));
+  if (kind === "threw") return `throws ${render(entry(outcome, "value"))}`;
   return kind;
+}
+
+const CONTEXT = 40;
+
+/**
+ * Cuts two answers for chat. When they differ, both start CONTEXT characters before the
+ * first character that differs, with "..." in front, so the difference is visible.
+ * @param {string} a
+ * @param {string} b
+ * @returns {[string, string]}
+ */
+export function cutPair(a, b) {
+  if (a === b) return [cut(a), cut(b)];
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const start = Math.max(0, i - CONTEXT);
+  const front = start > 0 ? "..." : "";
+  return [cut(front + a.slice(start)), cut(front + b.slice(start))];
 }
 
 /**
@@ -118,14 +140,11 @@ export function toRecord(report, meta) {
     (/** @type {any} */ f) => f && f.from && typeof f.from === "object" && "soulChecksum" in f.from,
   );
   /** @type {FirstDiff | null} */
-  const firstDiff =
-    result === "differs" && failure
-      ? {
-          input: renderInput(failure.input),
-          oldAnswer: renderAnswer(failure.oldOutcome),
-          newAnswer: renderAnswer(failure.newOutcome),
-        }
-      : null;
+  let firstDiff = null;
+  if (result === "differs" && failure) {
+    const [oldAnswer, newAnswer] = cutPair(renderAnswer(failure.oldOutcome), renderAnswer(failure.newOutcome));
+    firstDiff = { input: renderInput(failure.input, meta.pkg), oldAnswer, newAnswer };
+  }
 
   /** @type {FailedCheck[]} */
   const failedChecks = [];

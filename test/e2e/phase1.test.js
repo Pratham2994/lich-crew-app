@@ -3,11 +3,12 @@ import assert from "node:assert";
 import { test } from "node:test";
 import { startBackend } from "./helpers.js";
 
-// Both answers are cut at 200 characters by backend/report.js, so each ends with "...".
+// The answers are two long regexps. report.js starts both 40 characters before the first
+// difference (the list of top-level domains) and cuts them at 200 characters, so each begins and ends with "...".
 const OLD_ANSWER =
-  "/(?:(?:(?:[a-z]+:)?\\/\\/)?|www\\.)(?:\\S+(?::\\S*)?@)?(?:localhost|(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)){3}|(?:(?:[a-z\\u00a1-\\uffff0-9][-_]*)*[a-z\\u00a1-\\uffff0-...";
+  "...0-9]-*)*[a-z\\u00a1-\\uffff0-9]+)*(?:\\.(?:travelersinsurance|vermögensberatung|vermögensberater|americanexpress|kerryproperties|sandvikcoromant|americanfamily|weatherchannel|international|lifeinsuran...";
 const NEW_ANSWER =
-  "/(?:(?:(?:[a-z]+:)?\\/\\/)?|www\\.)(?:\\S+(?::\\S*)?@)?(?:localhost|(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)){3}|(?:(?:[a-z\\u00a1-\\uffff0-9][-_]*)*[a-z\\u00a1-\\uffff0-...";
+  "...0-9]-*)*[a-z\\u00a1-\\uffff0-9]+)*(?:\\.(?:aaa|aarp|abb|abbott|abbvie|abc|able|abogado|abudhabi|ac|academy|accenture|accountant|accountants|aco|actor|ad|ads|adult|ae|aeg|aero|aetna|af|afl|africa|ag|ag...";
 
 test("two ticks post one line per pull request, status repeats them, unsigned calls are refused", async () => {
   const backend = await startBackend();
@@ -26,7 +27,7 @@ test("two ticks post one line per pull request, status repeats them, unsigned ca
     const [line, note, ...rest] = posts[1].split("\n");
     assert.strictEqual(
       line,
-      `acme/demo#2 url-regex 5.0.0 -> 5.0.2: 2 of 10 calls differ, first: ({ strict: false }), ${OLD_ANSWER}, ${NEW_ANSWER}`,
+      `acme/demo#2 url-regex 5.0.0 -> 5.0.2: 2 of 10 calls differ, first: url-regex({ strict: false }), ${OLD_ANSWER}, ${NEW_ANSWER}`,
     );
     // Only the prefix is fixed: the Node version and the soul checksum differ from machine to machine.
     assert.strictEqual(note.startsWith("note: node-versions: 8 of 10 calls match on Node "), true);

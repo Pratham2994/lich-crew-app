@@ -132,14 +132,14 @@ function checkProxyHeader(req, body, secret) {
 /**
  * Verifies a request came through the gateway proxy.
  * @param {import("node:http").IncomingMessage} req
- * @param {string | Buffer} body the request body, already read
+ * @param {string | Buffer} body the request body, already read; only the fallback check uses it
  * @returns {Promise<boolean>}
  */
 export async function verifyProxy(req, body) {
   const fn = await sdkFn("verifyProxyRequest");
   if (fn) {
     try {
-      const result = await fn(req, body);
+      const result = await fn(req, APP);
       return result === true || result?.valid === true || result?.ok === true;
     } catch {
       return false;
@@ -168,13 +168,12 @@ export async function readSettings() {
  */
 export async function notify(text) {
   const settings = await readSettings();
-  const message = { target: settings.chatTarget, text };
   const fn = await sdkFn("sendNotification");
   if (fn) {
-    await fn(message);
+    await fn(text, { target: settings.chatTarget });
     return;
   }
-  await gatewayCall("POST", NOTIFY_PATH, message);
+  await gatewayCall("POST", NOTIFY_PATH, { target: settings.chatTarget, text });
 }
 
 /**
