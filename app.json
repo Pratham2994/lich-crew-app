@@ -1,0 +1,83 @@
+{
+  "name": "lich-night-shift",
+  "version": "0.1.0",
+  "displayName": "Night Shift",
+  "description": "Checks dependency upgrade pull requests with lich, posts the result in chat, and reports dying packages overnight.",
+  "license": "MIT",
+  "agents": [
+    "agents/coroner.json",
+    "agents/medium.json",
+    "agents/inspector.json",
+    "agents/surgeon.json"
+  ],
+  "skills": ["skills/night-shift"],
+  "crons": [
+    {
+      "name": "tick",
+      "every": 600,
+      "message": "Run the Night Shift tick and report the reply.",
+      "agent": "inspector"
+    },
+    {
+      "name": "nightly-scan",
+      "cron_expr": "0 3 * * *",
+      "message": "Run the Night Shift scan and report the reply.",
+      "agent": "coroner"
+    }
+  ],
+  "ui": {
+    "entry": "dist/index.mjs",
+    "pages": [
+      {
+        "route": "/apps/lich-night-shift",
+        "label": "Night Shift",
+        "icon": "Moon"
+      }
+    ]
+  },
+  "backend": {
+    "entryPoint": "backend/server.js",
+    "type": "node",
+    "port": "auto",
+    "healthCheck": "/health",
+    "routes": "/api/apps/lich-night-shift"
+  },
+  "permissions": {
+    "api": [
+      "/api/apps/lich-night-shift",
+      "/api/notifications",
+      "/api/agents"
+    ],
+    "storage": true,
+    "cron": true,
+    "network": true
+  },
+  "dependencies": {
+    "commands": ["node", "npm", "tar"]
+  },
+  "setup": {
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "repos": {
+          "type": "array",
+          "title": "Watched repositories",
+          "description": "Repositories to watch, as owner/name. Their tests run on this machine, so list trusted repositories only.",
+          "items": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" }
+        },
+        "chatTarget": {
+          "type": "string",
+          "title": "Chat target",
+          "description": "Where Night Shift posts results, for example #deps."
+        },
+        "lichCli": {
+          "type": "string",
+          "title": "Lich command",
+          "description": "Command that runs lich-cli.",
+          "default": "npx -y lich-cli@0.1.1"
+        }
+      },
+      "required": ["repos", "chatTarget"]
+    }
+  }
+}

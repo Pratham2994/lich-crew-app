@@ -1,0 +1,12 @@
+{
+  "name": "night-shift-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "url-regex": "5.0.0"
+  }
+}

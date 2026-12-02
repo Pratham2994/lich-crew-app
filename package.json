@@ -1,0 +1,19 @@
+{
+  "name": "lich-night-shift",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "lint": "npm run typecheck && node scripts/check-syntax.js",
+    "build:ui": "tsc -p tsconfig.ui.json && node -e \"require('node:fs').renameSync('ui/dist/index.js','ui/dist/index.mjs')\"",
+    "test": "node --test \"test/e2e/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}
