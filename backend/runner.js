@@ -35,15 +35,28 @@ export function safeEnv() {
   return env;
 }
 
+/** @type {string | null} */
+let secret = null;
+
 /**
- * Replace the GitHub token with a marker if it ever appears in text.
+ * Register the GitHub token so `redact` can hide it.
+ * @param {string} value
+ */
+export function setSecret(value) {
+  secret = value || null;
+}
+
+/**
+ * Replace the registered GitHub token (and GITHUB_TOKEN if set) with a marker.
  * @param {unknown} text
  * @returns {string}
  */
 export function redact(text) {
-  const out = String(text);
-  const token = process.env.GITHUB_TOKEN;
-  return token ? out.split(token).join("***") : out;
+  let out = String(text);
+  for (const value of [secret, process.env.GITHUB_TOKEN]) {
+    if (value) out = out.split(value).join("***");
+  }
+  return out;
 }
 
 /**

@@ -1,5 +1,4 @@
 {
   "repos": ["acme/demo"],
-  "chatTarget": "#deps",
   "lichCli": "npx -y lich-cli@0.1.1"
 }

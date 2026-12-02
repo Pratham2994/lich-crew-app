@@ -1,7 +1,7 @@
 ---
 name: night-shift
 description: Answers Night Shift chat commands (status, why, merge, revive all, shim) by sending the message unchanged to the Night Shift backend and showing its reply.
-triggers: [status, why, merge, revive all, shim]
+triggers: [status, why, merge, revive all, shim, check now]
 always: false
 ---
 
@@ -18,12 +18,13 @@ Use it when the user's message starts with one of these words:
 - `merge`
 - `revive all`
 - `shim`
+- `check now`
 
-Examples: `status`, `why acme/demo#2`, `merge acme/demo#1`, `merge acme/demo#2 confirm`, `revive all url-regex`, `shim acme/demo#2`.
+Examples: `status`, `check now`, `why acme/demo#2`, `merge acme/demo#1`, `merge acme/demo#2 confirm`, `revive all url-regex`, `shim acme/demo#2`.
 
 ## What to do
 
-1. Send the user's message, with no changes, as `{"text": "<the message>"}` in a `POST` request to `/api/apps/lich-night-shift/command`.
+1. Send the user's message, with no changes, as `{"text": "<the message>"}` in a `POST` request to `/apps/lich-night-shift/api/command`.
 2. Show the `reply` field of the JSON answer to the user, exactly as it is.
 
 ## Rules

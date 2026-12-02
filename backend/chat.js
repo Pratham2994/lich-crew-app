@@ -1,4 +1,4 @@
-import { notify } from "./sdk.js";
+import { notify } from "./gateway.js";
 import * as fixtures from "./fixtures.js";
 import { log } from "./runner.js";
 /**
@@ -11,7 +11,11 @@ import { log } from "./runner.js";
 export async function post(text) {
   try {
     if (process.env.NIGHT_SHIFT_FIXTURES) await fixtures.post(text);
-    else await notify(text);
+    else {
+      const cut = text.indexOf("\n");
+      if (cut === -1) await notify(text, "");
+      else await notify(text.slice(0, cut), text.slice(cut + 1));
+    }
   } catch (err) {
     log("[chat] post failed:", err instanceof Error ? err.message : String(err));
   }

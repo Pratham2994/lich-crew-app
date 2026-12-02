@@ -2,7 +2,7 @@
 // Writes go to a temp file and are renamed over the target, one at a time.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { dataDir } from "./sdk.js";
+import { dataDir } from "./gateway.js";
 import { loadConfig } from "./config.js";
 
 const RESULTS_FILE = "results.json";

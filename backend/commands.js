@@ -1,9 +1,10 @@
 // Chat commands: status, why, merge, revive all and shim. `handle(text)` returns the reply text.
 import { readResults, latestFor, resultKey } from "./store.js";
-import { getPull, merge, GitHubError } from "./github.js";
+import { getPull, merge, GitHubError, TokenFileError } from "./github.js";
 import { resultLines } from "./report.js";
 import { revive } from "./revive.js";
 import { shim } from "./shim.js";
+import { tick } from "./tick.js";
 
 const CONFIRM_MS = 30 * 60 * 1000;
 
@@ -18,7 +19,12 @@ const PR_REF = /^([^\s#]+\/[^\s#]+)#(\d+)$/;
  */
 export async function handle(text) {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  return dispatch(words);
+  try {
+    return await dispatch(words);
+  } catch (err) {
+    if (err instanceof TokenFileError) return err.message;
+    throw err;
+  }
 }
 
 /** @param {string[]} words */
@@ -34,9 +40,19 @@ async function dispatch(words) {
       return reviveCommand(words.slice(1));
     case "shim":
       return shimCommand(words.slice(1));
+    case "check":
+      if (words.length === 2 && words[1].toLowerCase() === "now") return checkNow();
+      return `unknown command: ${words[0]}`;
     default:
       return `unknown command: ${words[0] ?? ""}`.trimEnd();
   }
+}
+
+async function checkNow() {
+  const r = await tick();
+  if (r.busy) return "a check is already running";
+  if (r.error) return r.error;
+  return `checked ${r.checked}, skipped ${r.skipped}`;
 }
 
 /** One line per pull request, from its latest Result. */

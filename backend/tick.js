@@ -1,6 +1,6 @@
 // One pass over the Watched_Repos: check each new bot upgrade pull request once per head.
 import { loadConfig } from "./config.js";
-import { listPulls, getFile } from "./github.js";
+import { listPulls, getFile, TokenFileError } from "./github.js";
 import { diffOne } from "./lockfile.js";
 import { checkUpgrade } from "./check.js";
 import { toRecord, errorRecord, resultLines } from "./report.js";
@@ -61,28 +61,42 @@ async function handlePull(repo, pull) {
   return "checked";
 }
 
+let busy = false;
+
 /**
  * Check every qualifying pull request in every Watched_Repo that has no Result yet.
- * @returns {Promise<{ checked: number, skipped: number }>}
+ * Returns `{ busy: true }` while another tick runs, and `error` when the token file is refused.
+ * @returns {Promise<{ checked?: number, skipped?: number, busy?: boolean, error?: string }>}
  */
 export async function tick() {
-  const { repos } = await loadConfig();
+  if (busy) return { busy: true };
+  busy = true;
   let checked = 0;
   let skipped = 0;
-  for (const repo of repos) {
-    let pulls;
-    try {
-      pulls = await listPulls(repo);
-    } catch (err) {
-      log(`[tick] ${repo} list failed:`, err instanceof Error ? err.message : err);
-      continue;
+  try {
+    const { repos } = await loadConfig();
+    for (const repo of repos) {
+      let pulls;
+      try {
+        pulls = await listPulls(repo);
+      } catch (err) {
+        if (err instanceof TokenFileError) throw err;
+        log(`[tick] ${repo} list failed:`, err instanceof Error ? err.message : err);
+        continue;
+      }
+      for (const pull of pulls) {
+        if (!BOTS.has(pull?.user?.login)) continue;
+        const outcome = await handlePull(repo, pull);
+        if (outcome === "checked") checked++;
+        else skipped++;
+      }
     }
-    for (const pull of pulls) {
-      if (!BOTS.has(pull?.user?.login)) continue;
-      const outcome = await handlePull(repo, pull);
-      if (outcome === "checked") checked++;
-      else skipped++;
-    }
+    return { checked, skipped };
+  } catch (err) {
+    if (!(err instanceof TokenFileError)) throw err;
+    log("[tick]", err.message);
+    return { checked, skipped, error: err.message };
+  } finally {
+    busy = false;
   }
-  return { checked, skipped };
 }

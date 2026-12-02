@@ -10,11 +10,13 @@
     "agents/inspector.json",
     "agents/surgeon.json"
   ],
-  "skills": ["skills/night-shift"],
+  "skills": [
+    "skills/night-shift"
+  ],
   "crons": [
     {
       "name": "tick",
-      "every": 600,
+      "every": 3600,
       "message": "Run the Night Shift tick and report the reply.",
       "agent": "inspector"
     },
@@ -45,15 +47,18 @@
   "permissions": {
     "api": [
       "/api/apps/lich-night-shift",
-      "/api/notifications",
-      "/api/agents"
+      "/api/notifications/push"
     ],
     "storage": true,
     "cron": true,
     "network": true
   },
   "dependencies": {
-    "commands": ["node", "npm", "tar"]
+    "commands": [
+      "node",
+      "npm",
+      "tar"
+    ]
   },
   "setup": {
     "configSchema": {
@@ -63,21 +68,41 @@
           "type": "array",
           "title": "Watched repositories",
           "description": "Repositories to watch, as owner/name. Their tests run on this machine, so list trusted repositories only.",
-          "items": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" }
-        },
-        "chatTarget": {
-          "type": "string",
-          "title": "Chat target",
-          "description": "Where Night Shift posts results, for example #deps."
+          "items": {
+            "type": "string",
+            "pattern": "^[^/\\s]+/[^/\\s]+$"
+          }
         },
         "lichCli": {
           "type": "string",
           "title": "Lich command",
           "description": "Command that runs lich-cli.",
           "default": "npx -y lich-cli@0.1.1"
+        },
+        "tokenFile": {
+          "type": "string",
+          "title": "GitHub token file",
+          "description": "Path of the file that holds the GitHub token. It must have mode 600.",
+          "default": "~/.config/lich-night-shift/github-token"
+        },
+        "surgeonCmd": {
+          "type": "string",
+          "title": "Surgeon command",
+          "description": "Command that writes a shim for the shim chat command. Leave empty to turn shim off."
         }
       },
-      "required": ["repos", "chatTarget"]
+      "required": [
+        "repos"
+      ]
     }
+  },
+  "notifications": {
+    "channels": [
+      {
+        "id": "results",
+        "name": "Night Shift results",
+        "defaultPriority": "default"
+      }
+    ]
   }
 }

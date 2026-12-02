@@ -1,6 +1,6 @@
 // HTTP server and route table. Every route except /health checks the proxy signature first.
 import http from "node:http";
-import { verifyProxy } from "./sdk.js";
+import { verifyProxy } from "./gateway.js";
 import { readResults } from "./store.js";
 import { handle } from "./commands.js";
 import { tick } from "./tick.js";
@@ -10,24 +10,16 @@ import { log } from "./runner.js";
 const DEFAULT_PORT = 8787;
 const MAX_BODY_BYTES = 1024 * 1024;
 
-// Each long job holds a flag, so checks never overlap.
-let tickBusy = false;
+// The scan holds a flag so scans never overlap. The tick guards itself.
 let scanBusy = false;
 
 /**
- * The route path without the query, the gateway's `/api/apps/lich-night-shift`
- * prefix, or a leading `/api`. The signature is checked on the raw `req.url`, not on this.
+ * The route path without the query. The signature is checked on the raw `req.url`, not on this.
  * @param {string} url
  * @returns {string}
  */
 function routeOf(url) {
-  let p = new URL(url, "http://localhost").pathname;
-  for (const prefix of ["/api/apps/lich-night-shift", "/api"]) {
-    if (p === prefix || p.startsWith(`${prefix}/`)) {
-      p = p.slice(prefix.length) || "/";
-      break;
-    }
-  }
+  const p = new URL(url, "http://localhost").pathname;
   return p.length > 1 ? p.replace(/\/+$/, "") : p;
 }
 
@@ -76,19 +68,11 @@ async function onRequest(req, res) {
   if (method === "GET" && route === "/health") return send(res, 200, { ok: true });
 
   const body = await readBody(req);
-  if (!(await verifyProxy(req, body))) return send(res, 401, { error: "unsigned" });
+  if (!(verifyProxy(req, body))) return send(res, 401, { error: "unsigned" });
 
-  if (method === "POST" && route === "/tick") {
-    if (tickBusy) return send(res, 200, { busy: true });
-    tickBusy = true;
-    try {
-      return send(res, 200, await tick());
-    } finally {
-      tickBusy = false;
-    }
-  }
+  if (method === "POST" && route === "/api/tick") return send(res, 200, await tick());
 
-  if (method === "POST" && route === "/scan") {
+  if (method === "POST" && route === "/api/scan") {
     if (scanBusy) return send(res, 200, { busy: true });
     scanBusy = true;
     try {
@@ -98,7 +82,7 @@ async function onRequest(req, res) {
     }
   }
 
-  if (method === "POST" && route === "/command") {
+  if (method === "POST" && route === "/api/command") {
     let text;
     try {
       text = JSON.parse(body || "{}").text;
@@ -109,7 +93,7 @@ async function onRequest(req, res) {
     return send(res, 200, { reply: await handle(text) });
   }
 
-  if (method === "GET" && route === "/results") {
+  if (method === "GET" && route === "/api/results") {
     const results = Object.values(await readResults()).sort((a, b) =>
       a.time < b.time ? 1 : a.time > b.time ? -1 : 0,
     );
@@ -127,6 +111,5 @@ const server = http.createServer((req, res) => {
   });
 });
 
-// The real port variable is confirmed at first install; the manifest says port "auto".
-const port = Number(process.env.PORT || process.env.KIROCREW_APP_PORT) || DEFAULT_PORT;
+const port = Number(process.env.PORT) || DEFAULT_PORT;
 server.listen(port, "127.0.0.1", () => log(`night-shift backend listening on ${port}`));

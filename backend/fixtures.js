@@ -162,8 +162,7 @@ async function readOutbox() {
 
 /** @param {string} text */
 export async function post(text) {
-  const settings = await readJson("settings.json");
-  await outbox({ type: "post", target: settings.chatTarget, text });
+  await outbox({ type: "post", text });
 }
 
 export async function getCatalogue() {

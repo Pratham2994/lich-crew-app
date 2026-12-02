@@ -11,10 +11,10 @@ test("the first scan after a seeded empty state posts one death notice, the seco
     await fs.mkdir(path.join(backend.dir, "data"), { recursive: true });
     await fs.writeFile(path.join(backend.dir, "data", "scan-last.json"), '{"version":1,"repos":{},"notices":{}}');
 
-    const first = await backend.request("POST", "/scan", "{}");
+    const first = await backend.request("POST", "/api/scan", "{}");
     assert.strictEqual(first.status, 200);
     assert.strictEqual(JSON.stringify(first.json), '{"notices":1}');
-    const second = await backend.request("POST", "/scan", "{}");
+    const second = await backend.request("POST", "/api/scan", "{}");
     assert.strictEqual(JSON.stringify(second.json), '{"notices":0}');
 
     const posts = await backend.posts();
@@ -28,7 +28,7 @@ test("the first scan after a seeded empty state posts one death notice, the seco
     assert.strictEqual(lines[3], "fix: revive");
 
     const before = (await backend.outbox()).length;
-    const revive = await backend.request("POST", "/command", JSON.stringify({ text: "revive all url-regex" }));
+    const revive = await backend.request("POST", "/api/command", JSON.stringify({ text: "revive all url-regex" }));
     assert.strictEqual(revive.json.reply, "no checked revival in the catalogue for url-regex");
     const after = await backend.outbox();
     assert.strictEqual(after.length, before);

@@ -13,11 +13,11 @@ const NEW_ANSWER =
 test("two ticks post one line per pull request, status repeats them, unsigned calls are refused", async () => {
   const backend = await startBackend();
   try {
-    const first = await backend.request("POST", "/tick", "{}");
+    const first = await backend.request("POST", "/api/tick", "{}");
     assert.strictEqual(first.status, 200);
     assert.strictEqual(JSON.stringify(first.json), '{"checked":2,"skipped":0}');
 
-    const second = await backend.request("POST", "/tick", "{}");
+    const second = await backend.request("POST", "/api/tick", "{}");
     assert.strictEqual(JSON.stringify(second.json), '{"checked":0,"skipped":2}');
 
     const posts = await backend.posts();
@@ -33,10 +33,16 @@ test("two ticks post one line per pull request, status repeats them, unsigned ca
     assert.strictEqual(note.startsWith("note: node-versions: 8 of 10 calls match on Node "), true);
     assert.strictEqual(rest.length, 0);
 
-    const unsigned = await backend.request("POST", "/tick", "{}", false);
+    const checkNow = await backend.request("POST", "/api/command", JSON.stringify({ text: "check now" }));
+    assert.strictEqual(checkNow.json.reply, "checked 0, skipped 2");
+
+    const unsigned = await backend.request("POST", "/api/tick", "{}", false);
     assert.strictEqual(unsigned.status, 401);
 
-    const status = await backend.request("POST", "/command", JSON.stringify({ text: "status" }));
+    const wrongSecret = await backend.request("POST", "/api/tick", "{}", true, "not-the-test-secret");
+    assert.strictEqual(wrongSecret.status, 401);
+
+    const status = await backend.request("POST", "/api/command", JSON.stringify({ text: "status" }));
     assert.strictEqual(
       status.json.reply,
       "acme/demo#1 url-regex 5.0.0 -> 5.0.1: same (10 of 10)\nacme/demo#2 url-regex 5.0.0 -> 5.0.2: differs (8 of 10)",

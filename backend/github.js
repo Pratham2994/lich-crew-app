@@ -1,15 +1,53 @@
-// GitHub client. `gh` is the only place that reads GITHUB_TOKEN and sets Authorization.
+// GitHub client. `ghRaw` is the only place that reads the token file and sets Authorization.
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { loadConfig } from "./config.js";
 import * as fixtures from "./fixtures.js";
+import { setSecret } from "./runner.js";
 
 const API = "https://api.github.com";
 
 /** @returns {Promise<boolean>} */
 async function useFixtures() {
   return Boolean((await loadConfig()).fixtures);
+}
+
+/** The token file is missing or readable by group or others. The message never holds the contents. */
+export class TokenFileError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = "TokenFileError";
+  }
+}
+
+/** @type {{ file: string, mtimeMs: number, token: string } | null} */
+let cachedToken = null;
+
+/**
+ * Reads the token file, refusing any mode with a group or other bit set.
+ * @returns {Promise<string>}
+ */
+async function readToken() {
+  const file = (await loadConfig()).tokenFile;
+  let info;
+  try {
+    info = await stat(file);
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT") {
+      throw new TokenFileError(`GitHub token file ${file} not found`);
+    }
+    throw err;
+  }
+  if (info.mode & 0o077) {
+    throw new TokenFileError(`GitHub token file ${file} must be mode 600 (it is ${(info.mode & 0o777).toString(8)})`);
+  }
+  if (!cachedToken || cachedToken.file !== file || cachedToken.mtimeMs !== info.mtimeMs) {
+    cachedToken = { file, mtimeMs: info.mtimeMs, token: (await readFile(file, "utf8")).trim() };
+  }
+  setSecret(cachedToken.token);
+  return cachedToken.token;
 }
 
 /**
@@ -22,7 +60,7 @@ async function useFixtures() {
 async function ghRaw(method, path, body, accept = "application/vnd.github+json") {
   /** @type {Record<string, string>} */
   const headers = { Accept: accept, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "lich-night-shift" };
-  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  headers.Authorization = `Bearer ${await readToken()}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }

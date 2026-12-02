@@ -6,7 +6,6 @@ import { prepareCopies } from "./check.js";
 import { commitFiles, getPull } from "./github.js";
 import { cut, cutPair, entry, render } from "./report.js";
 import { StepError, lich, log, run } from "./runner.js";
-import { dispatchSurgeon } from "./sdk.js";
 import { latestFor } from "./store.js";
 
 const TRIES = 3;
@@ -179,6 +178,10 @@ async function listFiles(dir, root) {
  */
 export async function shim(repo, n) {
   const ref = `${repo}#${n}`;
+  const config = await loadConfig();
+  if (config.surgeonCmd.length === 0) {
+    return "shim needs the surgeonCmd setting: Crew 0.14 has no app route to start an agent";
+  }
   const result = await latestFor(repo, n);
   if (!result) return `no result for ${ref}`;
   if (result.result !== "differs") return `not shimming ${ref}: result is ${result.result}`;
@@ -240,12 +243,8 @@ async function loop({ base, head }, { repo, n, headSha, pkg }, branch, result) {
     await cp(realSource, join(shimDir, "real"), { recursive: true });
     await writeFile(specPath, spec);
 
-    if (config.surgeonCmd) {
-      const [cmd, ...prefix] = config.surgeonCmd;
-      await run("surgeon", cmd, [...prefix, specPath], { cwd: head });
-    } else {
-      await dispatchSurgeon(`Working folder: ${head}\nSpec file: ${specPath}\n\n${spec}`);
-    }
+    const [cmd, ...prefix] = config.surgeonCmd;
+    await run("surgeon", cmd, [...prefix, specPath], { cwd: head });
 
     await addRealDependencies(shimDir, pkg);
     await writeFile(packageFile, `${JSON.stringify(shimPackageJson(original, pkg), null, 2)}\n`);

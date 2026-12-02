@@ -14,8 +14,8 @@ const SERVER = path.join(ROOT, "backend", "server.js");
 export const TEST_SECRET = "night-shift-test-secret";
 
 /**
- * Builds the X-Crew-Proxy header the same way backend/sdk.js checks it:
- * `<seconds>:<hex hmac-sha256 over seconds:method:path:sha256(body)>`.
+ * Builds the X-KiroCrew-Proxy header the same way backend/gateway.js checks it:
+ * `<seconds>:<hex hmac-sha256 over seconds:method:path-and-query:sha256(body)>`.
  * @param {string} method
  * @param {string} urlPath path as sent, with any query
  * @param {string} body
@@ -43,7 +43,7 @@ function freePort() {
 /**
  * @typedef {object} Backend
  * @property {string} dir fixture copy
- * @property {(method: string, urlPath: string, body?: string, signed?: boolean) => Promise<{ status: number, json: any }>} request
+ * @property {(method: string, urlPath: string, body?: string, signed?: boolean, secret?: string) => Promise<{ status: number, json: any }>} request
  * @property {() => Promise<string[]>} posts text of every `post` line in outbox.jsonl
  * @property {() => Promise<any[]>} outbox every outbox.jsonl line
  * @property {() => Promise<void>} stop stops the server and deletes the temp folders
@@ -51,6 +51,7 @@ function freePort() {
 
 /**
  * Copies the fixture to a temp folder and starts backend/server.js in Fixture_Mode.
+ * Paths passed to `request` are the full path, for example `/api/tick`.
  * @param {Record<string, string>} [extraEnv]
  * @returns {Promise<Backend>}
  */
@@ -60,23 +61,29 @@ export async function startBackend(extraEnv = {}) {
 
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "night-shift-e2e-"));
   const dir = path.join(tmp, "fixture");
-  const appsHome = path.join(tmp, "apps");
+  const crewHome = path.join(tmp, "crew");
   await fs.cp(FIXTURE, dir, { recursive: true });
   const settingsFile = path.join(dir, "settings.json");
   const settings = JSON.parse(await fs.readFile(settingsFile, "utf8"));
   settings.lichCli = lichCli;
   await fs.writeFile(settingsFile, JSON.stringify(settings, null, 2));
-  await fs.mkdir(path.join(appsHome, "lich-night-shift"), { recursive: true });
-  await fs.writeFile(path.join(appsHome, "lich-night-shift", ".app_secret"), TEST_SECRET);
+  await fs.mkdir(crewHome, { recursive: true });
 
   const port = await freePort();
   // Under `node --test` this variable makes the fixture's own `node --test` run skip every file as "recursive".
-  const { NODE_TEST_CONTEXT: _context, ...inherited } = process.env;
+  // The surgeon command and the gateway settings never leak in from the test environment.
+  const {
+    NODE_TEST_CONTEXT: _context,
+    NIGHT_SHIFT_SURGEON_CMD: _surgeon,
+    KIROCREW_GATEWAY_ORIGIN: _origin,
+    ...inherited
+  } = process.env;
   const child = spawn(process.execPath, [SERVER], {
     env: {
       ...inherited,
       NIGHT_SHIFT_FIXTURES: dir,
-      KIROCREW_APPS_HOME: appsHome,
+      KIROCREW_PROXY_SECRET: TEST_SECRET,
+      KIROCREW_HOME: crewHome,
       PORT: String(port),
       ...extraEnv,
     },
@@ -99,10 +106,10 @@ export async function startBackend(extraEnv = {}) {
   };
 
   /** @type {Backend["request"]} */
-  const request = async (method, urlPath, body = "", signed = true) => {
+  const request = async (method, urlPath, body = "", signed = true, secret = TEST_SECRET) => {
     /** @type {Record<string, string>} */
     const headers = { "content-type": "application/json" };
-    if (signed) headers["x-crew-proxy"] = sign(method, urlPath, body, TEST_SECRET);
+    if (signed) headers["x-kirocrew-proxy"] = sign(method, urlPath, body, secret);
     const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
       method,
       headers,

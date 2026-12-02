@@ -31,7 +31,7 @@ export default function NightShift() {
           <EmptyState title="Could not load results" />
         ) : results === null ? null : results.length === 0 ? (
           <EmptyState
-            title="No checks yet. Night Shift looks for bot pull requests every 10 minutes."
+            title="No checks yet. Night Shift looks for bot pull requests every hour."
           />
         ) : (
           <Card>
