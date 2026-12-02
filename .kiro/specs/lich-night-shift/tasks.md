@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sdk`. Tasks in one wave own different files. Every non-milestone task ends with `npm run typecheck`, `npm run lint` and `npm run build:ui`. Each phase gets one end-to-end test (`node --test`, `strictEqual` on fixed values, never `deepStrictEqual` or `util.isDeepStrictEqual`, Node 22 and 24).
+Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sdk`. Every task ends with `npm run typecheck`, `npm run lint` and `npm run build:ui`, except milestones. Each phase gets one end-to-end test (`node --test`, `strictEqual` on fixed values, Node 22 and 24).
 
 ## Tasks
 
@@ -20,7 +20,7 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - _Requirements: 2.6, 5.3, 7.2_
   - [ ] 2.2 GitHub client
     - Owns: `backend/github.js`.
-    - `gh(method, path, body)` is the only reader of `process.env.GITHUB_TOKEN` and the only setter of `Authorization`. Exports the design's eight functions, from `listPulls` to `openPull`; `getFile` gives `null` on 404. In Fixture_Mode each export delegates to `fixtures.js`. No `git clone`; never log the redirect URL or put the token in URLs, arguments, logs or files.
+    - `gh(method, path, body)` is the only reader of `process.env.GITHUB_TOKEN` and the only setter of `Authorization`. Exports the design's eight functions, from `listPulls` to `openPull`; `getFile` gives `null` on 404. In Fixture_Mode each export delegates to `fixtures.js`. No `git clone`; never put the token in URLs, arguments, logs or files, or log the redirect URL.
     - _Requirements: 1.2, 1.4, 2.1, 4.5, 5.1, 5.2, 5.3, 5.4_
   - [ ] 2.3 Chat client
     - Owns: `backend/chat.js`.
@@ -43,7 +43,7 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.9, 3.10, 3.11_
   - [ ] 2.7 Store
     - Owns: `backend/store.js`.
-    - `readResults()`, `putResult(record)` keyed `<owner/name>#<n>@<sha>`, `hasResult(key)`, `latestFor(repo, n)`, `readScan()` (`null` when missing), `writeScan(state)`. Files `results.json` and `scan-last.json` with `"version": 1` under `sdk.dataDir()` (config `dataDir` in Fixture_Mode). Write to `<file>.tmp-<pid>`, rename; one promise chain serialises writes.
+    - `readResults()`, `putResult(record)` keyed `<owner/name>#<n>@<sha>`, `hasResult(key)`, `latestFor(repo, n)`, `readScan()` (`null` when missing), `writeScan(state)`. Files `results.json` and `scan-last.json` with `"version": 1` under `sdk.dataDir()` (config `dataDir` in Fixture_Mode). Write to `<file>.tmp-<pid>`, then rename; a promise chain serialises writes.
     - _Requirements: 1.6, 1.7, 3.7, 3.8_
   - [ ] 2.8 SDK wrapper and config
     - Owns: `backend/sdk.js`, `backend/config.js`.
@@ -52,16 +52,16 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - _Requirements: 4.2, 7.1, 7.2, 11.3_
   - [ ] 2.9 Fixture projects
     - Owns: `test/fixtures/night-shift/` except `surgeon.js`.
-    - `settings.json`: `repos` `["acme/demo"]`, `chatTarget` `#deps`, `lichCli` (overwritten by the test). `base/` depends on `url-regex@5.0.0` from npm with a lockfile and `test/url.test.js` calling `urlRegex` several ways, once with `{ strict: false }`. `src/url-regex-5.0.1/` is 5.0.0 with a new version; `src/url-regex-5.0.2/` changes only the `strict: false` path, default regex source unchanged. Calls on the RegExp that `urlRegex({ strict: false })` returns are recorded too, so M may exceed 1. Pack them to `head-same/vendor/url-regex-5.0.1.tgz` and `head-bad/vendor/url-regex-5.0.2.tgz`; `head-same/` and `head-bad/` copy `base/` with `file:` dependencies and real lockfiles.
+    - `settings.json`: `repos` `["acme/demo"]`, `chatTarget` `#deps`, `lichCli` (overwritten by the test). `base/` depends on `url-regex@5.0.0` from npm with a lockfile and `test/url.test.js` calling `urlRegex` several ways, once with `{ strict: false }`. `src/url-regex-5.0.1/` is 5.0.0 with a new version; `src/url-regex-5.0.2/` changes only the `strict: false` path, default regex source unchanged. Pack them to `head-same/vendor/url-regex-5.0.1.tgz` and `head-bad/vendor/url-regex-5.0.2.tgz`; `head-same/` and `head-bad/` copy `base/` with `file:` dependencies and real lockfiles.
     - `prs.json`: `acme/demo#1` (head `same0001`, `head-same/`), `acme/demo#2` (head `bad00002`, `head-bad/`, branch `dependabot/npm_and_yarn/url-regex-5.0.2`), both by `dependabot[bot]`, one human pull request, a shared `baseSha`. `catalogue.json`: `{ "formatVersion": 1, "items": [] }`.
     - _Requirements: 11.1, 11.4_
   - [ ] 2.10 Skill and agents
     - Owns: `skills/night-shift/SKILL.md`, `agents/coroner.json`, `agents/medium.json`, `agents/inspector.json`, `agents/surgeon.json`.
-    - `SKILL.md` frontmatter: name, description, triggers, always. Body: send messages starting `status`, `why`, `merge`, `revive all` or `shim` unchanged as `{"text": ...}` to `POST /api/apps/lich-night-shift/command`; show `reply` as is. Agent files have name, model, description, prompt, tools; Medium carries the Skill. Inspector calls `POST /tick`, Coroner `POST /scan`, each reporting the JSON reply. Surgeon reads the spec file, writes only `.lich/shims/<pkg>/package.json` and `index.js`, and stops.
+    - `SKILL.md` frontmatter: name, description, triggers, always. Body: send messages starting `status`, `why`, `merge`, `revive all` or `shim` unchanged as `{"text": ...}` to `POST /api/apps/lich-night-shift/command`; show `reply`. Agent files hold name, model, description, prompt, tools; Medium carries the Skill. Inspector calls `POST /tick`, Coroner `POST /scan`, each reporting the JSON reply. Surgeon reads the spec file, writes only `.lich/shims/<pkg>/package.json` and `index.js`, and stops.
     - _Requirements: 1.1, 4.1, 7.3, 8.1_
   - [ ] 2.11 Results page
     - Owns: `ui/src/index.jsx`, `ui/dist/index.mjs`.
-    - Fetch `/apps/lich-night-shift/api/results` and render the design's UI page: `PageHeader`, `Card` with the table, `Badge`, and the `EmptyState` text.
+    - Fetch `/apps/lich-night-shift/api/results` and render the design's UI page (`PageHeader`, `Card` table, `Badge`, `EmptyState`).
     - _Requirements: 6.1, 6.2, 6.3_
 
 - [ ] 3. Phase 1 flow
@@ -84,15 +84,15 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - Read the body, then `verifyProxy(req)`; on failure return 401 `{"error":"unsigned"}` and run nothing. `POST /tick` returns `{"checked":n,"skipped":n}` or `{"busy":true}` (busy flag); `POST /command` returns `{"reply":...}`; `GET /results` returns `{"results":[...]}` newest first.
     - _Requirements: 1.1, 4.1, 4.2, 6.1_
 
-- [ ] 4. Checkpoint: `npm run typecheck`, `npm run lint` and `npm run build:ui` pass; ask the user if questions arise.
+- [ ] 4. Checkpoint: `npm run typecheck`, `npm run lint` and `npm run build:ui` pass.
 
 - [ ] 5. Phase 1 end-to-end test
   - Owns: `test/e2e/helpers.js`, `test/e2e/phase1.test.js`.
-  - Helpers fail at once with `NIGHT_SHIFT_LICH_CLI is not set` when it is missing, else copy the fixture to a temp folder, write the variable into `settings.json` `lichCli`, set `KIROCREW_APPS_HOME` to a temp folder holding `lich-night-shift/.app_secret` with the test secret (decision 27), start `backend/server.js` with it and `NIGHT_SHIFT_FIXTURES`, and read Outbox `text` values. `sign(method, path, body, secret)` builds `X-Crew-Proxy` by the 2.8 formula.
-  - Call `/tick` twice, then `status`. Assert: exactly 2 result lines; `acme/demo#1 url-regex 5.0.0 -> 5.0.1: N of N calls give the same answer`; `acme/demo#2 url-regex 5.0.0 -> 5.0.2: M of N calls differ, first: <input>, <old answer>, <new answer>`; a line starting `note: redos: ` after each result line; unsigned `/tick` gets 401. No merge verdict. Take N, M, the input and both answers from the first real fixture run, accepting any M with 0 < M < N, then fix them as test literals.
+  - Helpers fail at once with `NIGHT_SHIFT_LICH_CLI is not set` when it is missing (the test run sets it to `npx -y lich-cli@0.1.1`), else copy the fixture to a temp folder, write the variable into `settings.json` `lichCli`, set `KIROCREW_APPS_HOME` to a temp folder holding `lich-night-shift/.app_secret` with the test secret (decision 27), start `backend/server.js` with it and `NIGHT_SHIFT_FIXTURES`, and read Outbox `text` values. `sign(method, path, body, secret)` builds `X-Crew-Proxy` by the 2.8 formula.
+  - Call `/tick` twice, then `status`. Assert the exact Outbox lines from the first real fixture run, fixed as literals: N, M, input, answers and any `note:` lines (expect none: url-regex 5.0.0 passes every safety check). Result lines read `acme/demo#1 url-regex 5.0.0 -> 5.0.1: N of N calls give the same answer` and `acme/demo#2 url-regex 5.0.0 -> 5.0.2: M of N calls differ, first: <input>, <old answer>, <new answer>`, with 0 < M < N. Unsigned `/tick` gets 401. No merge verdict.
   - _Requirements: 4.2, 11.5, 11.6, 11.9, 11.11, 11.12, 11.13_
 
-- [ ] 6. Phase 1 milestone: `npm test` and `npm run lint` pass on Node 22 and 24; ask the user if questions arise.
+- [ ] 6. Phase 1 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
 - [ ] 7. Phase 2: death notices and revivals
   - [ ] 7.1 Catalogue parser
@@ -101,11 +101,11 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - _Requirements: 9.1, 9.2_
   - [ ] 7.2 Nightly scan
     - Owns: `backend/scan.js`.
-    - `scan()`: per repo, write default branch `package.json` and `package-lock.json` to a temp folder and run `lich scan --json` there, no install. Read `dead[]` as in the glossary. Compare each (repo, package) with `readScan()`: notice when newly `dead` or `fix-now`, or an advisory id is new; a package absent from an existing state had no tier. If `readScan()` is `null`, store a baseline and post nothing. Each notice is one post in the design's death notice form, `repos:` listing every Watched_Repo containing the package. Store the design's Scan state with `writeScan`. Returns `{ notices: n }`.
+    - `scan()`: per repo, write default branch `package.json` and `package-lock.json` to a temp folder and run `lich scan --json` there, no install. Output is `{ command, status, message, data }`; read `data.dead[]` (`data.formatVersion` 2) as in the glossary. Compare each (repo, package) with `readScan()`: notice when newly `dead` or `fix-now`, or an advisory id is new; a package absent from an existing state had no tier. If `readScan()` is `null`, store a baseline and post nothing. Each notice is one post in the design's death notice form, `repos:` listing every Watched_Repo containing the package. Store the design's Scan state with `writeScan`. Returns `{ notices: n }`.
     - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8_
   - [ ] 7.3 README
     - Owns: `README.md`.
-    - About 2 minute setup: install, set `repos`, `chatTarget`, optional `lichCli`, and set `GITHUB_TOKEN` for the Backend. Warn that Watched_Repo tests run as the gateway user with its file access, so watch only trusted repositories. List the chat commands. Leave a placeholder for a screenshot of a real chat result, captured by hand.
+    - Two-minute setup: install, set `repos`, `chatTarget`, optional `lichCli`, and set `GITHUB_TOKEN` for the Backend. Warn that Watched_Repo tests run as the gateway user, so watch only trusted repositories. List the chat commands. Leave a placeholder for a screenshot of a real chat result, captured by hand.
     - _Requirements: 7.7, 7.8_
   - [ ] 7.4 Revival pull requests
     - Owns: `backend/revive.js`.
@@ -118,10 +118,10 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
 
 - [ ] 8. Phase 2 end-to-end test
   - Owns: `test/e2e/phase2.test.js`.
-  - A comment says the test needs network (registry and advisory sources). Seed `data/scan-last.json` as `{"version":1,"repos":{},"notices":{}}`, call `/scan` twice. Assert exactly one post, first line `Death notice: url-regex`, with the line `repos: acme/demo`.
+  - A comment says the test needs network (registry and advisory sources). Seed `data/scan-last.json` as `{"version":1,"repos":{},"notices":{}}`, call `/scan` twice. Assert exactly one post, first line `Death notice: url-regex`, with the line `repos: acme/demo` and no `run:` line (the fix is `revive`, with no command).
   - _Requirements: 11.7, 11.9_
 
-- [ ] 9. Phase 2 milestone: `npm test` and `npm run lint` pass on Node 22 and 24; ask the user if questions arise.
+- [ ] 9. Phase 2 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
 - [ ] 10. Phase 3 shims (stretch, only after tasks 6 and 9 pass)
   - [ ] 10.1 Shim loop
@@ -141,11 +141,11 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
     - After phase 1 state, send `shim acme/demo#2` with `NIGHT_SHIFT_SURGEON_CMD="node <fixture>/surgeon.js"`. Assert `acme/demo#2 url-regex: shim gives the same answer on N of N calls, pushed to dependabot/npm_and_yarn/url-regex-5.0.2` with N the phase 1 literal, and exactly one `push` line whose `files` include `package-lock.json`.
     - _Requirements: 10.1, 11.8, 11.9_
 
-- [ ] 11. Phase 3 milestone: `npm test` and `npm run lint` pass on Node 22 and 24; ask the user if questions arise.
+- [ ] 11. Phase 3 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
 ## Notes
 
-- Revivals are checked by hand against a sandbox repository.
+- Check revivals by hand on a sandbox repository.
 
 ## Task Dependency Graph
 
