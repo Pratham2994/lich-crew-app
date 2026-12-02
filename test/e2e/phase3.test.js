@@ -17,7 +17,7 @@ test("shim pushes a passing Shim for the differing pull request and refuses the 
     const shim = await backend.request("POST", "/command", JSON.stringify({ text: "shim acme/demo#2" }));
     assert.strictEqual(
       shim.json.reply,
-      "acme/demo#2 url-regex: shim gives the same answer on 10 of 10 calls, pushed to dependabot/npm_and_yarn/url-regex-5.0.2",
+      "acme/demo#2 url-regex: shim gives the same answer on 10 of 10 calls, pushed to dependabot/npm_and_yarn/url-regex-5.0.2. Dependabot will no longer rebase this pull request.",
     );
 
     const pushes = (await backend.outbox()).filter((l) => l.type === "push");

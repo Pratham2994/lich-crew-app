@@ -136,7 +136,7 @@ export async function merge(repo, n, sha) {
  * @param {string} repo
  * @param {string} branch
  * @param {string} baseSha
- * @param {{ path: string, content: string }[]} files
+ * @param {{ path: string, content: string | Buffer, executable?: boolean }[]} files content is sent as base64, so binary files survive
  * @param {string} message
  * @returns {Promise<string>} the new commit sha
  */
@@ -145,8 +145,9 @@ export async function commitFiles(repo, branch, baseSha, files, message) {
   const base = await gh("GET", `/repos/${repo}/git/commits/${baseSha}`);
   const tree = [];
   for (const f of files) {
-    const blob = await gh("POST", `/repos/${repo}/git/blobs`, { content: f.content, encoding: "utf-8" });
-    tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
+    const bytes = typeof f.content === "string" ? Buffer.from(f.content, "utf8") : f.content;
+    const blob = await gh("POST", `/repos/${repo}/git/blobs`, { content: bytes.toString("base64"), encoding: "base64" });
+    tree.push({ path: f.path, mode: f.executable ? "100755" : "100644", type: "blob", sha: blob.sha });
   }
   const newTree = await gh("POST", `/repos/${repo}/git/trees`, { base_tree: base.tree.sha, tree });
   const commit = await gh("POST", `/repos/${repo}/git/commits`, { message, tree: newTree.sha, parents: [baseSha] });

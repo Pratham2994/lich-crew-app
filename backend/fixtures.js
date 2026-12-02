@@ -123,7 +123,7 @@ export async function merge(repo, number, sha) {
  * @param {string} repo
  * @param {string} branch
  * @param {string} _baseSha
- * @param {{ path: string, content: string }[]} files
+ * @param {{ path: string, content: string | Buffer, executable?: boolean }[]} files
  * @param {string} _message
  */
 export async function commitFiles(repo, branch, _baseSha, files, _message) {

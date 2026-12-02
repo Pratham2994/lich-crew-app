@@ -1,5 +1,5 @@
 // Phase 3: ask the Surgeon for a Shim, re-check with it, push it when every call matches.
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { loadConfig } from "./config.js";
 import { prepareCopies } from "./check.js";
@@ -259,10 +259,12 @@ async function loop({ base, head }, { repo, n, headSha, pkg }, branch, result) {
       const shimFiles = await listFiles(shimDir, shimDir);
       const files = [];
       for (const path of [...shimFiles.map((f) => `.lich/shims/${pkg}/${f}`), "package.json", "package-lock.json"]) {
-        files.push({ path, content: await readFile(join(head, path), "utf8") });
+        // Read bytes, not text: real/ may hold binary files. Keep the executable bit.
+        const full = join(head, path);
+        files.push({ path, content: await readFile(full), executable: ((await stat(full)).mode & 0o111) !== 0 });
       }
       await commitFiles(repo, branch, headSha, files, `Add ${pkg} shim`);
-      return `${ref} ${pkg}: shim gives the same answer on ${replayed} of ${replayed} calls, pushed to ${branch}`;
+      return `${ref} ${pkg}: shim gives the same answer on ${replayed} of ${replayed} calls, pushed to ${branch}. Dependabot will no longer rebase this pull request.`;
     }
     calls = recordedCalls(report, pkg);
     log(`[shim] ${ref} try ${attempt}: ${calls.length} calls still differ`);

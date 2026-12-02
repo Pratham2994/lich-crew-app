@@ -98,7 +98,7 @@ All GitHub calls go through `gh(method, path, body)`, the only place that reads 
 - `getFile(repo, path, ref)` returns text or `null` for 404
 - `downloadTo(repo, sha, dir)` pipes `/tarball/<sha>` into `tar -xz --strip-components=1 -C <dir>`
 - `merge(repo, n, sha)` calls `PUT /pulls/{n}/merge` with `{ sha }`
-- `commitFiles(repo, branch, baseSha, files, message)` creates blobs, a tree with `base_tree`, a commit, and creates or updates the ref
+- `commitFiles(repo, branch, baseSha, files, message)` creates base64 blobs (so binary files survive; executable files keep mode 100755), a tree with `base_tree`, a commit, and creates or updates the ref
 - `openPull(repo, head, base, title, body)`
 
 The tarball endpoint redirects to a signed URL. `fetch` drops `Authorization` on a cross-origin redirect, and the redirect URL is never logged.
@@ -234,7 +234,7 @@ Variables are in angle brackets. `<sha7>` is the first 7 characters. M and N are
 | revive question | `revive all <pkg> would open <n> pull requests: <repos>. Reply "revive all <pkg> confirm" to open them.` |
 | revived | `opened <repo>#<n>: revive <pkg>` (one line per pull request) |
 | shim refused | `not shimming <repo>#<n>: result is <result>` |
-| shim pushed | `<repo>#<n> <pkg>: shim gives the same answer on N of N calls, pushed to <branch>` |
+| shim pushed | `<repo>#<n> <pkg>: shim gives the same answer on N of N calls, pushed to <branch>. Dependabot will no longer rebase this pull request.` |
 | shim gave up | `<repo>#<n> <pkg>: shim still differs after 3 tries: <input>, <old answer>, <new answer>` |
 
 ## Error handling
