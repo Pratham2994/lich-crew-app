@@ -123,25 +123,25 @@ Plain ESM JavaScript with JSDoc; only `backend/sdk.js` imports `@kirocrew/app-sd
 
 - [x] 9. Phase 2 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
-- [ ] 10. Phase 3 shims (stretch, only after tasks 6 and 9 pass)
-  - [ ] 10.1 Shim loop
+- [x] 10. Phase 3 shims (stretch, only after tasks 6 and 9 pass)
+  - [x] 10.1 Shim loop
     - Owns: `backend/shim.js`.
-    - `shim(repo, n)`: latest Result must be `differs`, else the shim refused reply (messages as in the design). `prepareCopies`. Up to 3 tries: write `<Head_Copy>/.lich/shim-spec.md` listing each differing call's input and answers; run `surgeonCmd` with the Safe_Env, spec path last and Head_Copy as cwd, or call `sdk.dispatchSurgeon`; add dependency `<pkg>-lich-real` with the head's spec, set `overrides.<pkg>` to `file:./.lich/shims/<pkg>`, run `npm install`, re-check with `--new <Head_Copy>/.lich/shims/<pkg>`; the next try gets only calls still differing. All same: push the Shim files, `package.json` and `package-lock.json` to the pull request branch and post shim pushed. After 3 tries: post shim gave up for the shortest `JSON.stringify(input)` (lowest position on a tie), push nothing.
+    - `shim(repo, n)`: latest Result must be `differs`, else the shim refused reply (messages as in the design). `prepareCopies`. Up to 3 tries: write `<Head_Copy>/.lich/shim-spec.md` listing each differing call's input and answers; run `surgeonCmd` with the Safe_Env, spec path last and Head_Copy as cwd, or call `sdk.dispatchSurgeon`; copy the real new version into `.lich/shims/<pkg>/real/` and add its dependencies to the Shim's `package.json`; a direct dependency becomes `file:./.lich/shims/<pkg>` with `overrides.<pkg>` set to `$<pkg>`, a transitive one gets the override `file:./.lich/shims/<pkg>`; run `npm install`, re-check with `--new <Head_Copy>/.lich/shims/<pkg>`; the next try gets only calls still differing. All same: push the Shim files, `package.json` and `package-lock.json` to the pull request branch and post shim pushed. After 3 tries: post shim gave up for the shortest `JSON.stringify(input)` (lowest position on a tie), push nothing.
     - _Requirements: 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 11.3_
-  - [ ] 10.2 Stand-in Surgeon
+  - [x] 10.2 Stand-in Surgeon
     - Owns: `test/fixtures/night-shift/surgeon.js`.
-    - Writes `.lich/shims/url-regex/package.json` and `index.js`, which requires `url-regex-lich-real` and restores the 5.0.0 answer for the `strict: false` path.
+    - Writes `.lich/shims/url-regex/package.json` and `index.js`, which requires `./real` and restores the 5.0.0 answer for the `strict: false` path.
     - _Requirements: 11.3_
-  - [ ] 10.3 Wire shim command
+  - [x] 10.3 Wire shim command
     - Owns: `backend/commands.js`.
     - Add `shim <repo>#<n>`.
     - _Requirements: 4.1, 10.2_
-  - [ ] 10.4 Phase 3 end-to-end test
+  - [x] 10.4 Phase 3 end-to-end test
     - Owns: `test/e2e/phase3.test.js`.
     - After phase 1 state, send `shim acme/demo#2` with `NIGHT_SHIFT_SURGEON_CMD="node <fixture>/surgeon.js"`. Assert `acme/demo#2 url-regex: shim gives the same answer on N of N calls, pushed to dependabot/npm_and_yarn/url-regex-5.0.2` with N the phase 1 literal, and exactly one `push` line whose `files` include `package-lock.json`.
     - _Requirements: 10.1, 11.8, 11.9_
 
-- [ ] 11. Phase 3 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
+- [x] 11. Phase 3 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
 ## Notes
 

@@ -1,9 +1,9 @@
-// Chat commands: status, why and merge. `handle(text)` returns the reply text.
-// Tasks 7.5 (`revive all`) and 10.3 (`shim`) add a branch to `dispatch` below.
+// Chat commands: status, why, merge, revive all and shim. `handle(text)` returns the reply text.
 import { readResults, latestFor, resultKey } from "./store.js";
 import { getPull, merge, GitHubError } from "./github.js";
 import { resultLines } from "./report.js";
 import { revive } from "./revive.js";
+import { shim } from "./shim.js";
 
 const CONFIRM_MS = 30 * 60 * 1000;
 
@@ -32,7 +32,8 @@ async function dispatch(words) {
       return mergeCommand(words.slice(1));
     case "revive":
       return reviveCommand(words.slice(1));
-    // case "shim": added by task 10.3 (`shim <repo>#<n>`)
+    case "shim":
+      return shimCommand(words.slice(1));
     default:
       return `unknown command: ${words[0] ?? ""}`.trimEnd();
   }
@@ -61,6 +62,13 @@ async function reviveCommand(args) {
   const confirm = args.length === 3 && args[2].toLowerCase() === "confirm";
   if (args.length === 3 && !confirm) return usage;
   return revive(args[1], confirm);
+}
+
+/** @param {string[]} args */
+async function shimCommand(args) {
+  const m = args.length === 1 ? PR_REF.exec(args[0]) : null;
+  if (!m) return "usage: shim <repo>#<n>";
+  return shim(m[1], Number(m[2]));
 }
 
 /** @param {string[]} args */

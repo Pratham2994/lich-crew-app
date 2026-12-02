@@ -21,7 +21,7 @@ Token scope: read access to pull requests and contents is enough for checks and 
 - `why <repo>#<n>`: the first differing call and any failed checks.
 - `merge <repo>#<n> [confirm]`: merges a pull request whose latest result is `same`. If checks failed, it asks first; reply with `confirm` within 30 minutes.
 - `revive all <pkg> [confirm]`: opens revival pull requests for a package with a checked revival in the catalogue. It asks for `confirm` when more than one repository is affected.
-- `shim <repo>#<n>`: stretch goal, not yet built. It will ask the Surgeon agent for a shim that restores the old answers.
+- `shim <repo>#<n>`: for a pull request whose check found differing calls, asks the Surgeon agent for a shim that restores the old answers. It tries up to 3 times and pushes to the pull request branch only when every call gives the same answer.
 
 ## Tests
 

@@ -159,7 +159,7 @@ A failure's input renders as `member`, else `exportPath` joined by `.`, then its
 
 `revive all <pkg>` targets the repos from the last notice, then for each one downloads the default branch, sets the override, runs the lockfile-only install, commits both files and opens a pull request (Req 9).
 
-**Phase 3 (stretch).** The backend rebuilds both copies, writes `<Head_Copy>/.lich/shim-spec.md` listing each Recorded_Failure, and calls `dispatchSurgeon`, or runs `NIGHT_SHIFT_SURGEON_CMD` with the Safe_Env, the spec path as last argument and the Head_Copy as working folder. The Shim's `index.js` requires the new version under the alias `<pkg>-lich-real`, which the backend adds as a dependency with the head's spec. Overrides, install, re-check and the 3-try loop follow Req 10, passing only the calls still differing. On a tie for shortest JSON input, the lowest position wins.
+**Phase 3 (stretch).** The backend rebuilds both copies, writes `<Head_Copy>/.lich/shim-spec.md` listing each Recorded_Failure, and calls `dispatchSurgeon`, or runs `NIGHT_SHIFT_SURGEON_CMD` with the Safe_Env, the spec path as last argument and the Head_Copy as working folder. The Shim's `index.js` requires the new version from a `real/` copy inside the Shim folder (Decision 29). Overrides, install, re-check and the 3-try loop follow Req 10, passing only the calls still differing. On a tie for shortest JSON input, the lowest position wins.
 
 ## Data models
 
@@ -285,6 +285,7 @@ Lint is `npm run lint` (`tsc -p .` then `node scripts/check-syntax.js`). Revival
 26. The UI page reaches the backend through the gateway proxy `/apps/lich-night-shift/api/{path}`.
 27. The E2E helper points `KIROCREW_APPS_HOME` at a temp folder holding a test `.app_secret`, which the fallback reads.
 28. In lich-cli 0.1.1, `url-regex` 5.0.0 scans as tier `dead` with an advisory (GHSA-v4rh-8p82-6h5w) and stale reasons, and `recommended.fix` is `revive` with no `command`. So the fixture death notice has no `run:` line.
+29. A Shim cannot require `<pkg>-lich-real` from the Head_Copy: `lich check --new` copies the folder into its own work folder, installs only the dependencies in its `package.json`, and sandboxes reads, so the load fails. Instead the backend copies the real new version into `.lich/shims/<pkg>/real/`, the Shim requires `./real`, and the backend adds the dependencies of `real/` to the Shim's `package.json`. No `<pkg>-lich-real` alias is added. A direct dependency is set to the Shim, with `overrides.<pkg>` `$<pkg>` (npm gives EOVERRIDE otherwise); a transitive one gets the override alone.
 
 ## Needs the user
 
