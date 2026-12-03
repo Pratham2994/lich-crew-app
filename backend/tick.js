@@ -1,14 +1,16 @@
-// One pass over the Watched_Repos: check each new bot upgrade pull request once per head.
+// One pass over the Watched_Repos: check new bot upgrades and retry temporary failures.
 import { loadConfig } from "./config.js";
 import { listPulls, getFile, TokenFileError } from "./github.js";
 import { diffOne } from "./lockfile.js";
 import { checkUpgrade } from "./check.js";
 import { toRecord, errorRecord, resultLines } from "./report.js";
-import { hasResult, putResult, resultKey } from "./store.js";
+import { putResult, readResults, resultKey } from "./store.js";
 import { post } from "./chat.js";
 import { StepError, log } from "./runner.js";
 
 const BOTS = new Set(["dependabot[bot]", "renovate[bot]"]);
+const RETRY_AFTER_MS = 60 * 60 * 1000;
+const RETRYABLE_RESULTS = new Set(["error: download", "error: npm ci base", "error: npm ci head"]);
 
 /**
  * @param {string} repo
@@ -20,8 +22,10 @@ async function handlePull(repo, pull) {
   const headSha = pull.head.sha;
   const baseSha = pull.base.sha;
 
-  // A stored Result for this head means it was already checked, so skip before any download.
-  if (await hasResult(resultKey(repo, n, headSha))) return "skipped";
+  const previous = (await readResults())[resultKey(repo, n, headSha)];
+  if (previous && (
+    !RETRYABLE_RESULTS.has(previous.result) || Date.now() < Date.parse(previous.time) + RETRY_AFTER_MS
+  )) return "skipped";
 
   let baseLock;
   let headLock;
@@ -57,14 +61,14 @@ async function handlePull(repo, pull) {
   }
 
   await putResult(record);
-  await post(resultLines(record).join("\n"));
+  if (previous?.result !== record.result) await post(resultLines(record).join("\n"));
   return "checked";
 }
 
 let busy = false;
 
 /**
- * Check every qualifying pull request in every Watched_Repo that has no Result yet.
+ * Check each qualifying pull request with no result or a retry due.
  * Returns `{ busy: true }` while another tick runs, and `error` when the token file is refused.
  * @returns {Promise<{ checked?: number, skipped?: number, busy?: boolean, error?: string }>}
  */

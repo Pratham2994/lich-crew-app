@@ -92,14 +92,6 @@ export function putResult(record) {
 }
 
 /**
- * @param {string} key `<owner/name>#<n>@<sha>`
- * @returns {Promise<boolean>}
- */
-export async function hasResult(key) {
-  return key in (await readResults());
-}
-
-/**
  * The newest record (by `time`) for a pull request, any head.
  * @param {string} repo
  * @param {number} n

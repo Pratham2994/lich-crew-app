@@ -24,6 +24,8 @@ Night Shift is a Kiro Crew app that checks dependency upgrade pull requests from
 
 Results arrive in the Crew notification bell and in the channels you connect to it. The Inspector runs every hour. Send `check now` to run it at once.
 
+If a download or install fails during a check, Night Shift keeps the error in status and retries the same revision on the next check at least one hour later. It sends a new notification when the result changes.
+
 Read access to pull requests and contents is enough for checks and scans. Write access is needed only for `merge`, `revive` and `shim`.
 
 ## Chat commands
@@ -45,6 +47,6 @@ The tests need network access and Node 22.12 or later. They run the backend on f
 
 ## Security
 
-Tests in the watched repositories run as the gateway user, with that user's file access. Watch only repositories you trust.
+Installs in the proposed revision, including shim installs, skip npm lifecycle scripts. The base install and repository tests run as the gateway user with that user's file access. Watch only repositories you trust.
 
 The token is read from the token file on each call. It is never put in the child process environment (only an allowlist of variables is passed), in logs or in notifications.
