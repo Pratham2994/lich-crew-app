@@ -108,56 +108,86 @@ Plain ESM JavaScript with JSDoc. Tasks 1 to 11 are built. Task 12 aligns the app
 - [x] 11. Phase 3 milestone: `npm test` and `npm run lint` pass on Node 22 and 24.
 
 - [x] 12. Crew 0.14 gateway alignment
-  - The sub-tasks own separate files. Wave 0 sub-tasks import across each other (`gateway.js` replaces `sdk.js`), so typecheck passes only once 12.1 to 12.6 are all done; run it at the end of 12.7.
+  - The sub-tasks own separate files. Typecheck passes only once 12.1 to 12.6 are done; run it at the end of 12.7.
   - [x] 12.1 Gateway module
-    - Owns: `backend/gateway.js` (new), `backend/config.js`, `backend/runner.js`, `tsconfig.json`. Delete `backend/sdk.js` and `types/kirocrew-app-sdk.d.ts`; remove `"types"` from `include` in `tsconfig.json`, which then lists only existing folders.
-    - `gateway.js` uses `fetch` only and exports:
-      - `verifyProxy(req, body)`, synchronous. Header `x-kirocrew-proxy` is `<ts>:<hex hmac>`. HMAC-SHA256 with `process.env.KIROCREW_PROXY_SECRET` over `<ts>:<method>:<req.url>:<sha256 hex of body>`. `<ts>` is in seconds, within 60 s of now. Compare with `crypto.timingSafeEqual`. Returns false for a missing header, bad shape, wrong length or unset secret.
-      - `getToken()`: `POST <KIROCREW_GATEWAY_ORIGIN>/api/apps/lich-night-shift/token` with header `X-App-Secret: <secret>`, no body, reply `{ token, expires_in }`. Cached and renewed 60 s before expiry.
-      - `readSettings()`: `GET <origin>/api/apps/lich-night-shift/config?token=<token>`.
-      - `notify(title, body)`: `POST <origin>/api/notifications/push?token=<token>` with JSON `{ "channel": "results", "title", "body" }`.
-      - `dataDir()`: `process.env.KIROCREW_HOME + "/apps/lich-night-shift/data"`.
-    - `config.js`: `loadConfig()` returns `{ repos, lichCli, tokenFile, surgeonCmd, dataDir, fixtures }`. `lichCli` is an array split on spaces. `tokenFile` defaults to `~/.config/lich-night-shift/github-token` with `~` expanded. `surgeonCmd` is an array: `NIGHT_SHIFT_SURGEON_CMD` overrides the setting, and it is an empty array when neither is set. No `chatTarget`. Fixture_Mode reads `<dir>/settings.json` and uses `<dir>/data`, as now.
-    - `runner.js`: export `setSecret(value)`; `redact()` replaces that value, and `process.env.GITHUB_TOKEN` if present, with `***`.
+    - Owns: `backend/gateway.js` (new), `backend/config.js`, `backend/runner.js`, `tsconfig.json`. Delete `backend/sdk.js` and `types/kirocrew-app-sdk.d.ts`; remove `"types"` from `include`.
+    - `gateway.js` uses `fetch` only and exports `verifyProxy(req, body)` (synchronous; `<ts>:<hex hmac>` over `<ts>:<method>:<req.url>:<sha256 hex of body>`, `<ts>` within 60 s, `timingSafeEqual`, false on any bad input), `getToken()`, `readSettings()`, `notify(title, body)` and `dataDir()`, with the routes in the Glossary.
+    - `config.js`: `loadConfig()` returns `{ repos, lichCli, tokenFile, surgeonCmd, dataDir, fixtures }`. `lichCli` and `surgeonCmd` are arrays; `NIGHT_SHIFT_SURGEON_CMD` overrides the setting. `tokenFile` defaults to `~/.config/lich-night-shift/github-token`. Fixture_Mode reads `<dir>/settings.json`.
+    - `runner.js`: `setSecret(value)`; `redact()` replaces it, and `process.env.GITHUB_TOKEN` if present, with `***`.
     - _Requirements: 4.2, 5.3, 7.1, 11.3, 11.10_
   - [x] 12.2 Server, commands and tick
     - Owns: `backend/server.js`, `backend/commands.js`, `backend/tick.js`.
-    - `server.js`: listen on `process.env.PORT` (8787 only when unset) at `127.0.0.1`. `GET /health` is unsigned and replies `{"ok":true}`. Every other route reads the body, calls `verifyProxy(req, body)` from `./gateway.js` and replies 401 `{"error":"unsigned"}` on failure, running nothing. Routes are exactly `/api/tick`, `/api/scan`, `/api/command`, `/api/results`. Strip the query before routing, but sign over `req.url` as received. Remove the old `/api/apps` prefix handling.
-    - `tick.js`: the busy guard sits inside `tick()`, which returns `{ busy: true }` while a tick runs. It catches `TokenFileError` (exported by `github.js`), logs it and returns `{ checked, skipped, error: <message> }`.
-    - `commands.js`: `check now` (case-insensitive, two words) runs `tick()` and replies `checked <n>, skipped <n>`, `a check is already running`, or the error message. `handle()` catches `TokenFileError` from any command and replies with its message. The shim surgeon message lives in `shim.js`.
+    - `server.js`: listen on `process.env.PORT` (8787 when unset) at `127.0.0.1`. `GET /health` is unsigned. Every other route calls `verifyProxy` and replies 401 `{"error":"unsigned"}` on failure. Routes are `/api/tick`, `/api/scan`, `/api/command`, `/api/results`; sign over `req.url` as received.
+    - `tick.js`: the busy guard sits in `tick()`, which returns `{ busy: true }` while running, and catches `TokenFileError` (from `github.js`) into `{ checked, skipped, error }`.
+    - `commands.js`: `check now` runs `tick()` and replies `checked <n>, skipped <n>`, `a check is already running`, or the error message. `handle()` replies a `TokenFileError` message.
     - _Requirements: 1.1, 4.1, 4.2, 4.9, 4.10, 5.5_
   - [x] 12.3 GitHub, chat, fixtures and store
     - Owns: `backend/github.js`, `backend/chat.js`, `backend/fixtures.js`, `backend/store.js`, `test/fixtures/night-shift/settings.json`.
-    - `github.js`: export `class TokenFileError`. `gh()` and the `downloadTo` request read the token from `config.tokenFile` with `fs.stat` and `fs.readFile` on each call (caching by mtime is fine). If `stat.mode & 0o077` is set, throw `TokenFileError(\`GitHub token file ${path} must be mode 600 (it is ${(stat.mode & 0o777).toString(8)})\`)`. A missing file throws `TokenFileError(\`GitHub token file ${path} not found\`)`. No message holds the contents. Call `runner.setSecret(token)` after reading. The token goes only in the `Authorization` header. Fixture_Mode never reads the file. Remove all `GITHUB_TOKEN` env use.
-    - `chat.js`: `post(text)`. In Fixture_Mode write the whole text to the Outbox. Otherwise split at the first newline into `title` and `body` and call `gateway.notify(title, body)`. A failure is logged as `[chat] post failed: <message>` and swallowed.
-    - `fixtures.js`: the post line is `{ "type": "post", "text": <whole text> }`, with no target.
-    - `store.js`: import `dataDir` from `./gateway.js`.
-    - `settings.json`: remove `chatTarget`; keep `repos` and `lichCli`.
+    - `github.js`: export `class TokenFileError`. Each call reads the token file after `fs.stat`. A mode with `0o077` bits throws `TokenFileError(\`GitHub token file ${path} must be mode 600 (it is ${octal})\`)`; a missing file throws `... not found`. No message holds the contents. Call `runner.setSecret(token)`. The token goes only in `Authorization`. Fixture_Mode never reads the file. Remove `GITHUB_TOKEN` use.
+    - `chat.js`: `post(text)` writes the whole text to the Outbox in Fixture_Mode, else calls `gateway.notify(firstLine, otherLines)`. A failure logs `[chat] post failed: <message>`.
+    - `fixtures.js`: post line `{ "type": "post", "text": <whole text> }`. `store.js` imports `dataDir` from `./gateway.js`. `settings.json` drops `chatTarget`.
     - _Requirements: 3.4, 5.1, 5.2, 5.3, 5.5, 11.2_
   - [x] 12.4 Shim without dispatch
     - Owns: `backend/shim.js`, `agents/surgeon.json`.
-    - Remove the `dispatchSurgeon` import and fallback. First, before any download, when `config.surgeonCmd` is empty, `shim()` replies exactly `shim needs the surgeonCmd setting: Crew 0.14 has no app route to start an agent` and changes nothing.
-    - `agents/surgeon.json`: the prompt notes the agent is unused until Crew gives apps an agent route. Keep the file valid.
+    - Remove `dispatchSurgeon`. When `config.surgeonCmd` is empty, `shim()` replies `shim needs the surgeonCmd setting: Crew 0.14 has no app route to start an agent` before any download. The Surgeon prompt notes the agent is unused.
     - _Requirements: 10.1, 10.7_
   - [x] 12.5 Manifest, skill, agent prompts and README
     - Owns: `app.json`, `skills/night-shift/SKILL.md`, `agents/inspector.json`, `agents/coroner.json`, `agents/medium.json`, `README.md`, `package.json` (only if needed).
-    - `app.json`: remove `chatTarget` from `configSchema` and `required` (`required: ["repos"]`). Add `tokenFile` (string, default `~/.config/lich-night-shift/github-token`) and `surgeonCmd` (string). Inspector cron `every` 3600; keep the Coroner cron. Add `"notifications": { "channels": [ { "id": "results", "name": "Night Shift results", "defaultPriority": "default" } ] }`. `permissions.api` is `["/api/apps/lich-night-shift", "/api/notifications/push"]`. Keep `backend.routes` as the manifest's route base and `healthCheck` `/health`.
-    - Skill and agent prompts call `POST /apps/lich-night-shift/api/command`, `/tick` and `/scan` under that same base, never the `/api/apps/` form. Skill triggers add `check now`.
-    - `README.md`: token file setup (`mkdir -p ~/.config/lich-night-shift`, write the token, `chmod 600`; a fine-grained token limited to the watched repositories, contents and pull requests read and write). Remove `GITHUB_TOKEN` and `chatTarget` wording. Say results arrive in the Crew notification bell and the channels the owner connects, the Inspector runs hourly, `check now` runs it at once, and `shim` needs the `surgeonCmd` setting. Run `node ~/.kiro/skills/plain-writing/scripts/slop.js README.md` and fix what it flags.
+    - `app.json`: drop `chatTarget`; `required: ["repos"]`; add `tokenFile` and `surgeonCmd`; Inspector cron `every` 3600; the `results` notification channel; `permissions.api` is `["/api/apps/lich-night-shift", "/api/notifications/push"]`.
+    - Prompts and skill use the `/apps/lich-night-shift/api/` routes (replaced by task 14). README: token file setup with `chmod 600`, notifications, hourly Inspector, `check now`, `surgeonCmd`; run the plain-writing checker.
     - _Requirements: 1.1, 7.1, 7.3, 7.5, 7.6, 8.1_
   - [x] 12.6 UI
     - Owns: `ui/src/index.jsx`, `ui/dist/index.mjs`.
-    - The empty state says "every hour" instead of "every 10 minutes". Keep the fetch of `/apps/lich-night-shift/api/results`. Rebuild with `npm run build:ui`.
+    - The empty state says "every hour". Rebuild with `npm run build:ui`.
     - _Requirements: 6.1, 6.2_
   - [x] 12.7 E2E helpers and tests
-    - Owns: `test/e2e/helpers.js`, `test/e2e/phase1.test.js`, `test/e2e/phase2.test.js`, `test/e2e/phase3.test.js`. No new test files.
-    - Helper: `sign` builds `X-KiroCrew-Proxy` as `<ts>:<hex hmac>` over `<ts>:<method>:<path+query>:<sha256 hex of body>`. Start the backend with `KIROCREW_PROXY_SECRET` (a test secret), `PORT` (a free port), a temporary `KIROCREW_HOME` and `NIGHT_SHIFT_FIXTURES`. No `.app_secret` file and no `KIROCREW_APPS_HOME`. Call `/api/<path>`. Keep the `NODE_TEST_CONTEXT` removal.
-    - Phase 1: after the two ticks send `check now` and expect the reply `checked 0, skipped 2`. An unsigned `/api/tick` still gets 401.
-    - Phase 3: inside the one test, also start a second backend without `NIGHT_SHIFT_SURGEON_CMD`, send `shim acme/demo#2`, expect the reply `shim needs the surgeonCmd setting: Crew 0.14 has no app route to start an agent`, and check the Outbox gains no `push` line.
-    - Literals stay plain; `strictEqual` only.
+    - Owns: `test/e2e/helpers.js`, `test/e2e/phase1.test.js`, `test/e2e/phase2.test.js`, `test/e2e/phase3.test.js`.
+    - Helper `sign` builds the proxy header as in 12.1 and starts the backend with `KIROCREW_PROXY_SECRET`, `PORT`, a temporary `KIROCREW_HOME` and `NIGHT_SHIFT_FIXTURES`. Phase 1 adds `check now` expecting `checked 0, skipped 2`. Phase 3 starts a second backend without a surgeon command and expects the `shim needs the surgeonCmd setting` reply and no `push` line.
     - _Requirements: 4.2, 4.9, 4.10, 10.7, 11.8, 11.10_
 
 - [x] 13. Gateway alignment milestone: lint, build:ui and all three E2E tests pass on Node 22 and 24 with NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.1"
+
+- [ ] 14. MCP server for agents
+  - Agent HTTP calls get 403, so agents use a stdio MCP server. Sub-tasks own separate files; typecheck passes once 14.1 to 14.5 are done.
+  - [ ] 14.1 Lock and config
+    - Owns: `backend/lock.js` (new), `backend/config.js`, `backend/gateway.js`.
+    - `withLock(name, fn)` creates `<dataDir>/<name>.lock` with flag `wx`, holding pid and time. It replaces a lock when `process.kill(pid, 0)` throws or the lock is over 30 minutes old. Otherwise it returns `{ busy: true }` without running `fn`. It removes the lock in `finally`.
+    - `config.js`: when `KIROCREW_PROXY_SECRET` is unset and Fixture_Mode is off, read settings from `$KIROCREW_HOME/apps/lich-night-shift/data/config.json`, with the same defaults.
+    - `gateway.js`: `dataDir()` defaults `KIROCREW_HOME` to `~/.kiro/crew`. `notify()` returns at once when `KIROCREW_PROXY_SECRET` is unset.
+    - _Requirements: 12.4, 12.6, 12.7, 12.8_
+  - [ ] 14.2 Tick, scan and chat
+    - Owns: `backend/tick.js`, `backend/scan.js`, `backend/chat.js`.
+    - `tick()` runs under `withLock("tick")` and returns `{ busy: true }` when locked. For each repo whose listing fails it collects `could not list <repo>: <message>`, the message being `<status> <apiMessage>` from the GitHubError. It returns `{ checked, skipped, error }` with the lines joined by newlines. A TokenFileError message wins over them.
+    - `scan()` runs under `withLock("scan")` and returns `{ notices }` or `{ busy: true }`.
+    - `chat.post` with `KIROCREW_PROXY_SECRET` unset and Fixture_Mode off logs `[chat] no app token, notification skipped` to stderr once per post and skips. Otherwise it is unchanged.
+    - _Requirements: 1.6, 12.6, 12.7, 12.8_
+  - [ ] 14.3 Commands and server
+    - Owns: `backend/commands.js`, `backend/server.js`.
+    - New commands `tick` and `scan`. `check now` and `tick` share one function: the line `checked <n>, skipped <n>`, then the error lines, and no counts line when checked + skipped is 0 and there are errors. A busy tick replies `a check is already running`.
+    - `scan` replies `scan done: <n> death notices`, `a scan is already running`, or the TokenFileError message.
+    - Remove the scan busy flag from `server.js`. `/api/tick` and `/api/scan` map `{ busy: true }` as before.
+    - _Requirements: 1.6, 4.9, 4.10, 12.3, 12.8_
+  - [ ] 14.4 MCP server
+    - Owns: `mcp/server.js` (new).
+    - Plain Node, `node:` modules only. It imports `../backend/commands.js` through `import.meta.url`. It reads stdin, one JSON message per line, and writes one JSON line per reply. Logs go to stderr only; run `grep -rn "console.log\|process.stdout" backend mcp` and fix any hit that the server can reach.
+    - `initialize` echoes the client's `protocolVersion`, with `capabilities { tools: {} }` and `serverInfo { name: "night-shift", version }`. `tools/list` returns one tool `night_shift_command` with `inputSchema { type: "object", properties: { text: { type: "string", maxLength: 200 } }, required: ["text"] }`.
+    - `tools/call` needs that name and a string `text` of at most 200 characters, else it replies `isError: true` with the reason. Otherwise it replies `{ content: [{ type: "text", text: <handle(text)> }], isError: false }`.
+    - A message without `id` gets no reply, including `notifications/initialized`. `ping` gets an empty result, an unknown method error -32601, a non-JSON line error -32700.
+    - _Requirements: 12.1, 12.2, 12.4, 12.5, 12.6_
+  - [ ] 14.5 Manifest, agents, skill and README
+    - Owns: `app.json`, `agents/medium.json`, `agents/inspector.json`, `agents/coroner.json`, `skills/night-shift/SKILL.md`, `README.md`.
+    - `app.json` adds `"mcpServers": {"night-shift": {"command": "node", "args": ["mcp/server.js"], "autoApprove": ["night_shift_command"]}}`.
+    - The three agents set `tools` to `["@kirocrew-core", "@night-shift"]`. Medium calls `night_shift_command` with the user's text, Inspector with `tick`, Coroner with `scan`, and each shows the reply as is. No prompt or skill text gives HTTP routes, tokens or secrets.
+    - The skill keeps its `check now` trigger and adds `tick` and `scan` wording.
+    - README: a short section on the MCP server and the data-folder `config.json`, and that the Inspector runs hourly. Run `node ~/.kiro/skills/plain-writing/scripts/slop.js README.md` and fix what it flags.
+    - _Requirements: 7.5, 12.4, 12.9, 12.10, 12.11_
+  - [ ] 14.6 MCP end-to-end test and run
+    - Owns: `test/e2e/mcp.test.js` (new). Additive changes to `helpers.js` are allowed; the phase tests must keep passing.
+    - Spawn `node mcp/server.js` with `NIGHT_SHIFT_FIXTURES` (a temporary fixture copy), a temporary `KIROCREW_HOME`, `NIGHT_SHIFT_LICH_CLI` and no `KIROCREW_PROXY_SECRET`. Send `initialize`, `notifications/initialized` and `tools/list`, then `tools/call` with `tick` (expect `checked 2, skipped 0`) and `status` (expect the two exact status lines). A text over 200 characters must return `isError: true`. Use `strictEqual` on fixed literals.
+    - Then run typecheck, lint, `build:ui` and all four E2E tests on Node 22 and 24 with `NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.2"`. If 0.1.2 changes a pinned literal in a phase test, report it and do not edit outside `test/e2e`.
+    - _Requirements: 11.8, 11.10, 11.11, 11.12, 12.1, 12.2, 12.6_
+
+- [ ] 15. MCP milestone: lint, build:ui and all four E2E tests pass on Node 22 and 24 with NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.2"
 
 ## Notes
 
@@ -169,9 +199,9 @@ Plain ESM JavaScript with JSDoc. Tasks 1 to 11 are built. Task 12 aligns the app
 ```json
 {
   "waves": [
-    { "id": 0, "tasks": ["12.1", "12.2", "12.3", "12.4", "12.5", "12.6"] },
-    { "id": 1, "tasks": ["12.7"] },
-    { "id": 2, "tasks": ["13"] }
+    { "id": 0, "tasks": ["14.1", "14.2", "14.3", "14.4", "14.5"] },
+    { "id": 1, "tasks": ["14.6"] },
+    { "id": 2, "tasks": ["15"] }
   ]
 }
 ```
