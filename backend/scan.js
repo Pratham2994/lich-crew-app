@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadConfig } from "./config.js";
 import { getDefaultBranch, getFile } from "./github.js";
 import { post } from "./chat.js";
+import { withLock } from "./lock.js";
 import { lich, log, StepError } from "./runner.js";
 import { readScan, writeScan } from "./store.js";
 
@@ -102,9 +103,14 @@ function noticeText(pkg, byRepo) {
 }
 
 /**
- * @returns {Promise<{ notices: number }>}
+ * @returns {Promise<{ notices?: number, busy?: boolean }>}
  */
-export async function scan() {
+export function scan() {
+  return withLock("scan", runScan);
+}
+
+/** @returns {Promise<{ notices: number }>} */
+async function runScan() {
   const { repos } = await loadConfig();
   const previous = await readScan();
   const time = new Date().toISOString();

@@ -23,6 +23,30 @@ function expandHome(file) {
 }
 
 /**
+ * Reads the settings file. A missing file means defaults.
+ * @param {string} file
+ * @returns {Promise<Record<string, any>>}
+ */
+async function readConfigFile(file) {
+  let text;
+  try {
+    text = await fs.readFile(file, "utf8");
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT") return {};
+    throw err;
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("expected a JSON object");
+    }
+    return parsed;
+  } catch (err) {
+    throw new Error(`settings file ${file} is not valid JSON: ${/** @type {Error} */ (err).message}`);
+  }
+}
+
+/**
  * @typedef {object} Config
  * @property {string[]} repos
  * @property {string[]} lichCli
@@ -45,9 +69,13 @@ export async function loadConfig() {
   if (fixtures) {
     settings = JSON.parse(await fs.readFile(path.join(fixtures, "settings.json"), "utf8"));
     data = path.join(fixtures, "data");
-  } else {
+  } else if (process.env.KIROCREW_PROXY_SECRET) {
     settings = await readSettings();
     data = dataDir();
+  } else {
+    // The MCP server has no app token, so it reads the config file in the data folder.
+    data = dataDir();
+    settings = await readConfigFile(path.join(data, "config.json"));
   }
   return {
     repos: Array.isArray(settings.repos) ? settings.repos.map(String) : [],

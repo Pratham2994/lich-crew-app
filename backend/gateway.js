@@ -1,5 +1,6 @@
 // The only file that talks to the Crew gateway. It uses fetch and node: modules only.
 import crypto from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 
 const APP = "lich-night-shift";
@@ -96,6 +97,8 @@ export async function readSettings() {
  * @param {string} body
  */
 export async function notify(title, body) {
+  // Without the secret no app token can be fetched, so there is nothing to post to.
+  if (!process.env.KIROCREW_PROXY_SECRET) return;
   await call("POST", "/api/notifications/push", { channel: "results", title, body });
 }
 
@@ -104,5 +107,6 @@ export async function notify(title, body) {
  * @returns {string}
  */
 export function dataDir() {
-  return path.join(process.env.KIROCREW_HOME || "", "apps", APP, "data");
+  const home = process.env.KIROCREW_HOME || path.join(os.homedir(), ".kiro", "crew");
+  return path.join(home, "apps", APP, "data");
 }

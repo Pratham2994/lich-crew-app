@@ -147,47 +147,47 @@ Plain ESM JavaScript with JSDoc. Tasks 1 to 11 are built. Task 12 aligns the app
 
 - [x] 13. Gateway alignment milestone: lint, build:ui and all three E2E tests pass on Node 22 and 24 with NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.1"
 
-- [ ] 14. MCP server for agents
+- [x] 14. MCP server for agents
   - Agent HTTP calls get 403, so agents use a stdio MCP server. Sub-tasks own separate files; typecheck passes once 14.1 to 14.5 are done.
-  - [ ] 14.1 Lock and config
+  - [x] 14.1 Lock and config
     - Owns: `backend/lock.js` (new), `backend/config.js`, `backend/gateway.js`.
     - `withLock(name, fn)` creates `<dataDir>/<name>.lock` with flag `wx`, holding pid and time. It replaces a lock when `process.kill(pid, 0)` throws or the lock is over 30 minutes old. Otherwise it returns `{ busy: true }` without running `fn`. It removes the lock in `finally`.
     - `config.js`: when `KIROCREW_PROXY_SECRET` is unset and Fixture_Mode is off, read settings from `$KIROCREW_HOME/apps/lich-night-shift/data/config.json`, with the same defaults.
     - `gateway.js`: `dataDir()` defaults `KIROCREW_HOME` to `~/.kiro/crew`. `notify()` returns at once when `KIROCREW_PROXY_SECRET` is unset.
     - _Requirements: 12.4, 12.6, 12.7, 12.8_
-  - [ ] 14.2 Tick, scan and chat
+  - [x] 14.2 Tick, scan and chat
     - Owns: `backend/tick.js`, `backend/scan.js`, `backend/chat.js`.
     - `tick()` runs under `withLock("tick")` and returns `{ busy: true }` when locked. For each repo whose listing fails it collects `could not list <repo>: <message>`, the message being `<status> <apiMessage>` from the GitHubError. It returns `{ checked, skipped, error }` with the lines joined by newlines. A TokenFileError message wins over them.
     - `scan()` runs under `withLock("scan")` and returns `{ notices }` or `{ busy: true }`.
     - `chat.post` with `KIROCREW_PROXY_SECRET` unset and Fixture_Mode off logs `[chat] no app token, notification skipped` to stderr once per post and skips. Otherwise it is unchanged.
     - _Requirements: 1.6, 12.6, 12.7, 12.8_
-  - [ ] 14.3 Commands and server
+  - [x] 14.3 Commands and server
     - Owns: `backend/commands.js`, `backend/server.js`.
     - New commands `tick` and `scan`. `check now` and `tick` share one function: the line `checked <n>, skipped <n>`, then the error lines, and no counts line when checked + skipped is 0 and there are errors. A busy tick replies `a check is already running`.
     - `scan` replies `scan done: <n> death notices`, `a scan is already running`, or the TokenFileError message.
     - Remove the scan busy flag from `server.js`. `/api/tick` and `/api/scan` map `{ busy: true }` as before.
     - _Requirements: 1.6, 4.9, 4.10, 12.3, 12.8_
-  - [ ] 14.4 MCP server
+  - [x] 14.4 MCP server
     - Owns: `mcp/server.js` (new).
     - Plain Node, `node:` modules only. It imports `../backend/commands.js` through `import.meta.url`. It reads stdin, one JSON message per line, and writes one JSON line per reply. Logs go to stderr only; run `grep -rn "console.log\|process.stdout" backend mcp` and fix any hit that the server can reach.
     - `initialize` echoes the client's `protocolVersion`, with `capabilities { tools: {} }` and `serverInfo { name: "night-shift", version }`. `tools/list` returns one tool `night_shift_command` with `inputSchema { type: "object", properties: { text: { type: "string", maxLength: 200 } }, required: ["text"] }`.
     - `tools/call` needs that name and a string `text` of at most 200 characters, else it replies `isError: true` with the reason. Otherwise it replies `{ content: [{ type: "text", text: <handle(text)> }], isError: false }`.
     - A message without `id` gets no reply, including `notifications/initialized`. `ping` gets an empty result, an unknown method error -32601, a non-JSON line error -32700.
     - _Requirements: 12.1, 12.2, 12.4, 12.5, 12.6_
-  - [ ] 14.5 Manifest, agents, skill and README
+  - [x] 14.5 Manifest, agents, skill and README
     - Owns: `app.json`, `agents/medium.json`, `agents/inspector.json`, `agents/coroner.json`, `skills/night-shift/SKILL.md`, `README.md`.
     - `app.json` adds `"mcpServers": {"night-shift": {"command": "node", "args": ["mcp/server.js"], "autoApprove": ["night_shift_command"]}}`.
     - The three agents set `tools` to `["@kirocrew-core", "@night-shift"]`. Medium calls `night_shift_command` with the user's text, Inspector with `tick`, Coroner with `scan`, and each shows the reply as is. No prompt or skill text gives HTTP routes, tokens or secrets.
     - The skill keeps its `check now` trigger and adds `tick` and `scan` wording.
     - README: a short section on the MCP server and the data-folder `config.json`, and that the Inspector runs hourly. Run `node ~/.kiro/skills/plain-writing/scripts/slop.js README.md` and fix what it flags.
     - _Requirements: 7.5, 12.4, 12.9, 12.10, 12.11_
-  - [ ] 14.6 MCP end-to-end test and run
+  - [x] 14.6 MCP end-to-end test and run
     - Owns: `test/e2e/mcp.test.js` (new). Additive changes to `helpers.js` are allowed; the phase tests must keep passing.
     - Spawn `node mcp/server.js` with `NIGHT_SHIFT_FIXTURES` (a temporary fixture copy), a temporary `KIROCREW_HOME`, `NIGHT_SHIFT_LICH_CLI` and no `KIROCREW_PROXY_SECRET`. Send `initialize`, `notifications/initialized` and `tools/list`, then `tools/call` with `tick` (expect `checked 2, skipped 0`) and `status` (expect the two exact status lines). A text over 200 characters must return `isError: true`. Use `strictEqual` on fixed literals.
     - Then run typecheck, lint, `build:ui` and all four E2E tests on Node 22 and 24 with `NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.2"`. If 0.1.2 changes a pinned literal in a phase test, report it and do not edit outside `test/e2e`.
     - _Requirements: 11.8, 11.10, 11.11, 11.12, 12.1, 12.2, 12.6_
 
-- [ ] 15. MCP milestone: lint, build:ui and all four E2E tests pass on Node 22 and 24 with NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.2"
+- [x] 15. MCP milestone: lint, build:ui and all four E2E tests pass on Node 22 and 24 with NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.2"
 
 ## Notes
 

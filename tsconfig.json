@@ -10,6 +10,6 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["backend", "scripts", "test"],
+  "include": ["backend", "mcp", "scripts", "test"],
   "exclude": ["ui", "node_modules", "test/fixtures"]
 }

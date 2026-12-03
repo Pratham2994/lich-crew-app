@@ -37,6 +37,12 @@ Read access to pull requests and contents is enough for checks and scans. Write 
 - `revive all <pkg> [confirm]`: opens revival pull requests for a package with a checked revival in the catalogue. It asks for `confirm` when more than one repository is affected.
 - `shim <repo>#<n>`: for a pull request whose check found differing calls, asks the Surgeon agent for a shim that restores the old answers. It tries up to 3 times and pushes to the pull request branch only when every call gives the same answer. Once someone other than Dependabot pushes to its branch, Dependabot stops rebasing that pull request, so the reply says so.
 
+## How agents reach Night Shift
+
+Agents cannot call the backend over HTTP, so the app ships a small MCP server called `night-shift`. It has one tool, `night_shift_command`, which takes the same text as a chat command (`status`, `tick`, `scan` and so on). The Medium, Inspector and Coroner agents use it.
+
+The MCP server reads its settings from `config.json` in the app's data folder, and shares `results.json` with the backend. It has no app token, so when it runs a tick or a scan it skips the notification-bell post and logs that to stderr. The backend's own `/api/tick` and `/api/scan` routes still post to the bell. A lock file in the data folder stops a tick or a scan from running twice at the same time. The Inspector runs every hour.
+
 ## Tests
 
 ```

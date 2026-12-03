@@ -10,9 +10,6 @@ import { log } from "./runner.js";
 const DEFAULT_PORT = 8787;
 const MAX_BODY_BYTES = 1024 * 1024;
 
-// The scan holds a flag so scans never overlap. The tick guards itself.
-let scanBusy = false;
-
 /**
  * The route path without the query. The signature is checked on the raw `req.url`, not on this.
  * @param {string} url
@@ -72,15 +69,7 @@ async function onRequest(req, res) {
 
   if (method === "POST" && route === "/api/tick") return send(res, 200, await tick());
 
-  if (method === "POST" && route === "/api/scan") {
-    if (scanBusy) return send(res, 200, { busy: true });
-    scanBusy = true;
-    try {
-      return send(res, 200, await scan());
-    } finally {
-      scanBusy = false;
-    }
-  }
+  if (method === "POST" && route === "/api/scan") return send(res, 200, await scan());
 
   if (method === "POST" && route === "/api/command") {
     let text;

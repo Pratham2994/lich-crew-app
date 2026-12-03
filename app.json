@@ -13,17 +13,28 @@
   "skills": [
     "skills/night-shift"
   ],
+  "mcpServers": {
+    "night-shift": {
+      "command": "node",
+      "args": [
+        "mcp/server.js"
+      ],
+      "autoApprove": [
+        "night_shift_command"
+      ]
+    }
+  },
   "crons": [
     {
       "name": "tick",
       "every": 3600,
-      "message": "Run the Night Shift tick and report the reply.",
+      "message": "Call the night_shift_command tool with the text tick and report the reply.",
       "agent": "inspector"
     },
     {
       "name": "nightly-scan",
       "cron_expr": "0 3 * * *",
-      "message": "Run the Night Shift scan and report the reply.",
+      "message": "Call the night_shift_command tool with the text scan and report the reply.",
       "agent": "coroner"
     }
   ],
