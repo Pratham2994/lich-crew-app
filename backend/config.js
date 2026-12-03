@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { dataDir, readSettings } from "./gateway.js";
 
-const DEFAULT_LICH_CLI = "npx -y lich-cli@0.1.1";
+const DEFAULT_LICH_CLI = "npx -y lich-cli@0.1.2";
 const DEFAULT_TOKEN_FILE = "~/.config/lich-night-shift/github-token";
 
 /**

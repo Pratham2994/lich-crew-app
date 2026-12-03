@@ -130,7 +130,7 @@ export function run(step, cmd, args, { cwd, timeoutMs = DEFAULT_TIMEOUT_MS } = {
 }
 
 /**
- * Run the configured Lich_CLI, for example `npx -y lich-cli@0.1.1`, with extra arguments.
+ * Run the configured Lich_CLI, for example `npx -y lich-cli@0.1.2`, with extra arguments.
  * @param {string} step
  * @param {string[]} args
  * @param {string} cwd

@@ -19,7 +19,7 @@ Night Shift is a Kiro Crew app that checks dependency upgrade pull requests from
 3. In the app settings, set:
    - `repos`: the repositories to watch, as `owner/name`.
    - `tokenFile` (optional): the token file path. The default is `~/.config/lich-night-shift/github-token`.
-   - `lichCli` (optional): the command that runs lich-cli. The default is `npx -y lich-cli@0.1.1`.
+   - `lichCli` (optional): the command that runs lich-cli. The default is `npx -y lich-cli@0.1.2`.
    - `surgeonCmd` (optional): the command that writes a shim. The `shim` command needs it, because Crew 0.14 has no app route to start an agent.
 
 Results arrive in the Crew notification bell and in the channels you connect to it. The Inspector runs every hour. Send `check now` to run it at once.
@@ -40,7 +40,7 @@ Read access to pull requests and contents is enough for checks and scans. Write 
 ## Tests
 
 ```
-NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.1" npm test
+NIGHT_SHIFT_LICH_CLI="npx -y lich-cli@0.1.2" npm test
 ```
 
 The tests need network access and Node 22.12 or later. They run the backend on fixtures, with no GitHub access.
