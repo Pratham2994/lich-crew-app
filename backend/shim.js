@@ -248,7 +248,7 @@ async function loop({ base, head }, { repo, n, headSha, pkg }, branch, result) {
 
     await addRealDependencies(shimDir, pkg);
     await writeFile(packageFile, `${JSON.stringify(shimPackageJson(original, pkg), null, 2)}\n`);
-    await run("npm install", "npm", ["install"], { cwd: head });
+    await run("npm install", "npm", ["install", "--ignore-scripts"], { cwd: head });
 
     report = await recheck(base, pkg, shimDir);
     const totals = report.totals || {};

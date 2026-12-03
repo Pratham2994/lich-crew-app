@@ -31,7 +31,7 @@ export async function prepareCopies({ repo, baseSha, headSha }) {
       throw new StepError("download");
     }
     await run("npm ci base", "npm", ["ci"], { cwd: base });
-    await run("npm ci head", "npm", ["ci"], { cwd: head });
+    await run("npm ci head", "npm", ["ci", "--ignore-scripts"], { cwd: head });
     return { base, head, cleanup };
   } catch (err) {
     await cleanup();
