@@ -15,9 +15,10 @@
   ],
   "mcpServers": {
     "night-shift": {
-      "command": "node",
+      "command": "sh",
       "args": [
-        "mcp/server.js"
+        "-c",
+        "exec node \"${KIROCREW_HOME:-$HOME/.kiro/crew}/apps/lich-night-shift/mcp/server.js\""
       ],
       "autoApprove": [
         "night_shift_command"
