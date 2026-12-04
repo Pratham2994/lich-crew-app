@@ -1,8 +1,41 @@
 # Night Shift
 
-Night Shift is a Kiro Crew app that checks dependency upgrade pull requests from Dependabot and Renovate with lich. It replays recorded calls against the old and new package versions and sends the result as a notification. Overnight it scans your repositories for dying packages and posts a death notice for each.
+Night Shift is a Kiro Crew app that checks dependency update pull requests overnight and posts the result in Crew chat: did the update change what your code gets back, or not?
 
-![Screenshot of a real Night Shift chat result](TODO: add a screenshot of a real result, captured by hand)
+Video: https://youtu.be/ (link added after upload)
+
+![Night Shift in Kiro Crew: the status command waiting for tool approval](docs/images/night-shift-chat.png)
+
+## The problem
+
+Dependabot and Renovate open update pull requests all week. Green tests do not mean an update is safe, because tests cover little of how your code really uses a package. Many teams merge these pull requests unread, or leave them open for months.
+
+## What it does
+
+- Watches the update pull requests in the repositories you list.
+- Replays the calls your code makes to the package (its soul, recorded by [Lich](https://github.com/Pratham2994/lich)) against the old and the new version. The result is `same` or `differs`, with the first differing call.
+- Posts the result to the Crew notification bell and your connected channels.
+- Merges a `same` pull request when you send one chat command.
+- For a `differs` pull request, asks a Surgeon agent for a small shim that restores the old answers. It pushes only when every call matches again.
+- Scans overnight for dying packages and posts a death notice for each.
+- Opens revival pull requests across repositories for a package that has a checked revival in [lich-afterlife](https://github.com/VarnikaBajpai4/lich-afterlife).
+
+The Inspector agent runs every hour and the Coroner agent runs the nightly scan, so nothing needs to be started by hand. Merging stays your decision.
+
+## How it was built with Kiro
+
+Night Shift is a Kiro Crew app: a backend, a UI, a skill (`skills/night-shift`) and four Crew agents in `agents/`. Its spec is in `.kiro/specs/lich-night-shift`, with a testing steering file in `.kiro/steering`.
+
+| Agent | Job |
+|---|---|
+| `inspector` | Every hour, checks new dependency update pull requests |
+| `coroner` | Nightly, scans for dying packages and reports death notices |
+| `medium` | Answers the chat commands below |
+| `surgeon` | Writes a compatibility shim for a `differs` pull request (until Crew gives apps an agent route, the backend runs the `surgeonCmd` setting instead) |
+
+The agents reach the backend through a small MCP server, `night-shift`, with one tool, `night_shift_command`. It takes the same text as a chat command. The replay engine is `lich-cli`, the same one behind the Lich Kiro Power.
+
+![Three Kiro windows open at once, one per repo](docs/images/three-kiro-windows.png)
 
 ## Setup (about 2 minutes)
 
@@ -56,3 +89,12 @@ The tests need network access and Node 22.12 or later. They run the backend on f
 Installs in the proposed revision, including shim installs, skip npm lifecycle scripts. The base install and repository tests run as the gateway user with that user's file access. Watch only repositories you trust.
 
 The token is read from the token file on each call. It is never put in the child process environment (only an allowlist of variables is passed), in logs or in notifications.
+
+## Related repos
+
+- [lich](https://github.com/Pratham2994/lich): the product, the CLI and the Kiro Power.
+- [lich-afterlife](https://github.com/VarnikaBajpai/lich-afterlife): revived packages that Night Shift can roll out.
+
+## Licence
+
+MIT. See `LICENSE`.
