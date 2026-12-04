@@ -1,6 +1,7 @@
 // One pass over the Watched_Repos: check new bot upgrades and retry temporary failures.
 import { loadConfig } from "./config.js";
-import { listPulls, getFile, TokenFileError } from "./github.js";
+import { listPulls, getFile, GitHubError, TokenFileError } from "./github.js";
+import { withLock } from "./lock.js";
 import { diffOne } from "./lockfile.js";
 import { checkUpgrade } from "./check.js";
 import { toRecord, errorRecord, resultLines } from "./report.js";
@@ -65,18 +66,22 @@ async function handlePull(repo, pull) {
   return "checked";
 }
 
-let busy = false;
-
 /**
  * Check each qualifying pull request with no result or a retry due.
- * Returns `{ busy: true }` while another tick runs, and `error` when the token file is refused.
+ * Returns `{ busy: true }` while another tick runs, and `error` when the token file is refused
+ * or a repository could not be listed.
  * @returns {Promise<{ checked?: number, skipped?: number, busy?: boolean, error?: string }>}
  */
-export async function tick() {
-  if (busy) return { busy: true };
-  busy = true;
+export function tick() {
+  return withLock("tick", runTick);
+}
+
+/** @returns {Promise<{ checked: number, skipped: number, error?: string }>} */
+async function runTick() {
   let checked = 0;
   let skipped = 0;
+  /** @type {string[]} */
+  const listErrors = [];
   try {
     const { repos } = await loadConfig();
     for (const repo of repos) {
@@ -85,7 +90,11 @@ export async function tick() {
         pulls = await listPulls(repo);
       } catch (err) {
         if (err instanceof TokenFileError) throw err;
-        log(`[tick] ${repo} list failed:`, err instanceof Error ? err.message : err);
+        const message = err instanceof GitHubError
+          ? `${err.status} ${err.apiMessage}`
+          : err instanceof Error ? err.message : String(err);
+        log(`[tick] ${repo} list failed:`, message);
+        listErrors.push(`could not list ${repo}: ${message}`);
         continue;
       }
       for (const pull of pulls) {
@@ -95,12 +104,12 @@ export async function tick() {
         else skipped++;
       }
     }
-    return { checked, skipped };
+    return listErrors.length > 0
+      ? { checked, skipped, error: listErrors.join("\n") }
+      : { checked, skipped };
   } catch (err) {
     if (!(err instanceof TokenFileError)) throw err;
     log("[tick]", err.message);
     return { checked, skipped, error: err.message };
-  } finally {
-    busy = false;
   }
 }

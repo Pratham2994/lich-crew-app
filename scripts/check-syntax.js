@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const roots = ["backend", "scripts", "test"];
+const roots = ["backend", "mcp", "scripts", "test"];
 let failed = false;
 
 /** @param {string} dir */

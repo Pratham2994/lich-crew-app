@@ -11,6 +11,7 @@ import { log } from "./runner.js";
 export async function post(text) {
   try {
     if (process.env.NIGHT_SHIFT_FIXTURES) await fixtures.post(text);
+    else if (!process.env.KIROCREW_PROXY_SECRET) log("[chat] no app token, notification skipped");
     else {
       const cut = text.indexOf("\n");
       if (cut === -1) await notify(text, "");

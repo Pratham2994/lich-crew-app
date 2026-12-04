@@ -1,7 +1,7 @@
 ---
 name: night-shift
-description: Answers Night Shift chat commands (status, why, merge, revive all, shim) by sending the message unchanged to the Night Shift backend and showing its reply.
-triggers: [status, why, merge, revive all, shim, check now]
+description: Answers Night Shift chat commands (status, why, merge, revive all, shim, check now, tick, scan) by passing the message unchanged to the night_shift_command tool and showing its reply.
+triggers: [status, why, merge, revive all, shim, check now, tick, scan]
 always: false
 ---
 
@@ -14,22 +14,24 @@ Night Shift checks dependency upgrade pull requests with lich. It does all the w
 Use it when the user's message starts with one of these words:
 
 - `status`
-- `why`
-- `merge`
-- `revive all`
-- `shim`
+- `why <repo>#<n>`
+- `merge <repo>#<n> [confirm]`
+- `revive all <pkg> [confirm]`
+- `shim <repo>#<n>`
 - `check now`
 
-Examples: `status`, `check now`, `why acme/demo#2`, `merge acme/demo#1`, `merge acme/demo#2 confirm`, `revive all url-regex`, `shim acme/demo#2`.
+The schedule also sends `tick` (check the pull requests) and `scan` (look for dying packages).
+
+Examples: `status`, `check now`, `why acme/demo#2`, `merge acme/demo#1`, `merge acme/demo#2 confirm`, `revive all url-regex`, `shim acme/demo#2`, `tick`, `scan`.
 
 ## What to do
 
-1. Send the user's message, with no changes, as `{"text": "<the message>"}` in a `POST` request to `/apps/lich-night-shift/api/command`.
-2. Show the `reply` field of the JSON answer to the user, exactly as it is.
+1. Call the `night_shift_command` tool with the user's message as the `text` argument, with no changes. The text can be at most 200 characters.
+2. Show the tool's reply to the user, exactly as it is.
 
 ## Rules
 
 - Do not rewrite, shorten or translate the message or the reply.
 - Do not work out the answer yourself. The backend holds the results and the pending questions.
 - Do not reply `confirm` for the user. Only the user can confirm a merge or a revival.
-- If the request fails, tell the user the status code and the error text, and stop.
+- If the tool fails, show the error text and stop.

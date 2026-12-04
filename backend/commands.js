@@ -5,6 +5,7 @@ import { resultLines } from "./report.js";
 import { revive } from "./revive.js";
 import { shim } from "./shim.js";
 import { tick } from "./tick.js";
+import { scan } from "./scan.js";
 
 const CONFIRM_MS = 30 * 60 * 1000;
 
@@ -40,6 +41,10 @@ async function dispatch(words) {
       return reviveCommand(words.slice(1));
     case "shim":
       return shimCommand(words.slice(1));
+    case "tick":
+      return words.length === 1 ? checkNow() : "unknown command: tick";
+    case "scan":
+      return words.length === 1 ? scanNow() : "unknown command: scan";
     case "check":
       if (words.length === 2 && words[1].toLowerCase() === "now") return checkNow();
       return `unknown command: ${words[0]}`;
@@ -48,11 +53,21 @@ async function dispatch(words) {
   }
 }
 
+// `check now` and `tick` share this. The counts line is left out when nothing was checked and a listing failed.
 async function checkNow() {
   const r = await tick();
   if (r.busy) return "a check is already running";
-  if (r.error) return r.error;
-  return `checked ${r.checked}, skipped ${r.skipped}`;
+  const checked = r.checked ?? 0;
+  const skipped = r.skipped ?? 0;
+  const counts = `checked ${checked}, skipped ${skipped}`;
+  if (!r.error) return counts;
+  return checked + skipped === 0 ? r.error : `${counts}\n${r.error}`;
+}
+
+async function scanNow() {
+  const r = await scan();
+  if (r.busy) return "a scan is already running";
+  return `scan done: ${r.notices} death notices`;
 }
 
 /** One line per pull request, from its latest Result. */
