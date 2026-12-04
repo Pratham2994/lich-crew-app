@@ -1,4 +1,4 @@
 {
   "repos": ["acme/demo"],
-  "lichCli": "npx -y lich-cli@0.1.2"
+  "lichCli": "npx -y lich-cli@0.1.3"
 }
