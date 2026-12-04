@@ -2,7 +2,7 @@
 
 Night Shift is a Kiro Crew app that checks dependency update pull requests overnight and posts the result in Crew chat: did the update change what your code gets back, or not?
 
-Video: https://youtu.be/ (link added after upload)
+Video: https://youtu.be/pqwUN3kwHMA
 
 ![Night Shift in Kiro Crew: the status command waiting for tool approval](docs/images/night-shift-chat.png)
 
